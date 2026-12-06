@@ -1,0 +1,230 @@
+import { Theme } from "../../../crates/simrack-ui/ui/theme.slint";
+import {
+    DeviceCard,
+    DisplayPanel,
+    Inset,
+    Key,
+    Led,
+    Raised,
+    Slider,
+    ToggleSwitch,
+} from "components.slint";
+
+export component MainWindow inherits Window {
+    title: "SimRack shadow spike";
+    width: 1100px;
+    height: 900px;
+    background: Theme.canvas;
+    callback quit-app();
+
+    VerticalLayout {
+        padding: 28px;
+        spacing: 22px;
+
+        HorizontalLayout {
+            spacing: 16px;
+            Text {
+                text: "SimRack — shadow spike";
+                color: Theme.text;
+                font-family: Theme.font-ui;
+                font-size: Theme.type-logo;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Text {
+                text: "Night";
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.type-mono-label;
+                vertical-alignment: center;
+            }
+            ToggleSwitch {
+                checked: Theme.dark;
+                toggled(value) => { Theme.dark = value; }
+            }
+        }
+
+        DisplayPanel {}
+
+        HorizontalLayout {
+            spacing: 20px;
+            Key {
+                horizontal-stretch: 1;
+                label: "Screenshot";
+                hint: "⌘S";
+            }
+            Key {
+                horizontal-stretch: 1;
+                label: "Record";
+                hint: "⌘R";
+                primary: true;
+            }
+            Key {
+                horizontal-stretch: 1;
+                label: "Delete";
+                hint: "⌘⌫";
+                destructive: true;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 20px;
+
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 180px;
+                background: transparent;
+
+                Raised {
+                    width: 100%;
+                    height: 100%;
+                    radius: Theme.radius-card;
+                }
+
+                Text {
+                    x: 20px;
+                    y: 18px;
+                    text: "A · layered drop shadows";
+                    color: Theme.text;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.type-title;
+                    font-weight: 700;
+                }
+                Text {
+                    x: 20px;
+                    y: 44px;
+                    text: "Two Rectangles, one drop shadow each. Works on FemtoVG and Skia.";
+                    width: parent.width - 40px;
+                    wrap: word-wrap;
+                    color: Theme.text-muted;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.type-mono-label;
+                }
+
+                Rectangle {
+                    x: 20px;
+                    y: 96px;
+                    width: parent.width - 40px;
+                    height: 50px;
+                    border-radius: Theme.radius-field;
+                    border-width: 1px;
+                    border-color: Theme.shadow-dark;
+                    background: Theme.surface;
+
+                    Text {
+                        x: 12px;
+                        y: 6px;
+                        text: "A inset · border fallback";
+                        color: Theme.text-muted;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.type-mono-label;
+                    }
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                height: 180px;
+                background: transparent;
+
+                Inset {
+                    width: 100%;
+                    height: 100%;
+                    radius: Theme.radius-card;
+                }
+
+                Text {
+                    x: 20px;
+                    y: 18px;
+                    text: "B · native inner shadow";
+                    color: Theme.text;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.type-title;
+                    font-weight: 700;
+                }
+                Text {
+                    x: 20px;
+                    y: 44px;
+                    text: "Slint's inner-shadow-* properties. Skia only; FemtoVG falls back to the border.";
+                    width: parent.width - 40px;
+                    wrap: word-wrap;
+                    color: Theme.text-muted;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.type-mono-label;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 20px;
+            DeviceCard {
+                horizontal-stretch: 1;
+                name: "iPhone 16 Pro";
+                caption: "iOS 18.2 · Booted";
+            }
+            DeviceCard {
+                horizontal-stretch: 1;
+                name: "Pixel 9";
+                caption: "Android 15 · Shut down";
+                led-color: Theme.off;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 18px;
+
+            Text {
+                text: "Playback";
+                color: Theme.text;
+                font-family: Theme.font-ui;
+                font-size: Theme.type-body;
+                vertical-alignment: center;
+            }
+            Slider {
+                horizontal-stretch: 1;
+                value: 0.6;
+            }
+            Text {
+                text: "0.6×";
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.type-mono-label;
+                vertical-alignment: center;
+            }
+            Key {
+                width: 130px;
+                height: 64px;
+                label: "Quit";
+                hint: "stops the spike";
+                clicked => { root.quit-app(); }
+            }
+        }
+
+        Text {
+            text: "Tray: look for the orange key in the menu bar. Menu: Show SimRack / Quit.";
+            color: Theme.text-muted;
+            font-family: Theme.font-mono;
+            font-size: Theme.type-mono-label;
+        }
+    }
+}
+
+export component AppTray inherits SystemTrayIcon {
+    icon: @image-url("../assets/tray.png");
+    tooltip: "SimRack shadow spike";
+    callback show-window();
+    callback quit-app();
+
+    Menu {
+        MenuItem {
+            title: "Show SimRack";
+            activated => { show-window(); }
+        }
+        MenuSeparator {}
+        MenuItem {
+            title: "Quit";
+            activated => { quit-app(); }
+        }
+    }
+}

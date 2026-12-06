@@ -57,5 +57,5 @@ Sources:
 - The app's About screen carries the Slint widget; the site carries no Slint badge.
 - The distributed binary includes Slint's license notice; the MIT `LICENSE` covers SimRack code only.
 - `cargo deny check licenses` is part of `just verify`; the allow-list entry is in place. Slint is not in the dependency graph yet, so the crate expression is re-checked when M0-05 adds it.
-- Slint is pinned to 1.18.1 because 1.19.1 requires Rust 1.95; the repo pins Rust 1.93.0.
+- Slint is pinned to 1.19.1; the repo pins Rust 1.96.0 (Slint's dependency graph requires it).
 - No copyleft obligation on SimRack's source; no license fee for v1.

@@ -1,0 +1,22 @@
+[package]
+name = "slint-shadows-spike"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+slint = { version = "=1.19.1", default-features = false, features = [
+    "std",
+    "backend-winit",
+    "renderer-femtovg",
+    "compat-1-2",
+    "system-tray",
+] }
+
+[build-dependencies]
+slint-build = "=1.19.1"
+
+[features]
+skia = ["slint/renderer-skia"]
