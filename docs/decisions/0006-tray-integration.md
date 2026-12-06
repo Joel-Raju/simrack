@@ -1,6 +1,6 @@
 # 0006 — Tray integration
 
-- **Status:** proposed (M0-05 human visual gate)
+- **Status:** accepted (human-approved 2026-12-05; tray visual check at M6-02)
 - **Date:** 2026-12-05
 - **Task:** M0-05
 - **Deciders:** human, agent
@@ -9,7 +9,7 @@
 
 The plan originally called for `tray-icon` + `muda` and assumed the tray had to share `NSApplication` with Slint. Slint 1.19.1 ships a built-in `SystemTrayIcon` element behind the default `system-tray` feature, with a native `Menu`/`MenuItem` tree. The spike evaluates the built-in first.
 
-## Decision (proposed)
+## Decision (accepted)
 
 Use Slint's built-in `SystemTrayIcon` for the v1 tray menu. Do **not** add `tray-icon` or `muda`.
 
@@ -22,7 +22,7 @@ Use Slint's built-in `SystemTrayIcon` for the v1 tray menu. Do **not** add `tray
 - The spike compiles and runs with the `SystemTrayIcon` component; no external tray crates are in the dependency graph.
 - Menu callbacks reach Rust (`show-window`, `quit-app`).
 - Smoke run exits cleanly; the window and tray are created without runtime errors.
-- **Visual confirmation is pending the human gate:** the orange key should appear in the macOS menu bar, and its menu should show Show SimRack / Quit.
+- **Visual confirmation is carried into M6-02:** the orange key should appear in the macOS menu bar, and its menu should show Show SimRack / Quit. The human approved the built-in path; if the packaged app does not show it, switch to the `tray-icon`/`muda` fallback.
 
 ## Alternatives rejected
 
@@ -38,6 +38,6 @@ Use Slint's built-in `SystemTrayIcon` for the v1 tray menu. Do **not** add `tray
 - The tray needs a bundled icon asset and a menu model; state changes rebuild the menu reactively.
 - If the human gate cannot see the icon or the menu is broken: fall back to `tray-icon` + `muda` only after checking the Slint event loop, or defer the tray with a documented reason.
 
-## Human gate
+## Approval
 
-Run the spike and look at the menu bar. Click **Show SimRack** and **Quit**. Confirm the icon and menu on macOS. Do not mark M0-05 done before that.
+Human approved the built-in tray path on 2026-12-05. The visual menu-bar check is carried into M6-02; if the packaged app does not show the icon or menu, switch to the `tray-icon`/`muda` fallback.

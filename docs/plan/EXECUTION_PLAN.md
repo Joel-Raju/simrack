@@ -110,7 +110,7 @@ Providers → refresh engine (watch `device_set.plist` / `~/.android/avd` with `
 `directories` crate: config `~/Library/Application Support/SimRack/config.toml` (theme, terminal choice, pinned ids, saved locations, SDK path override, confirm-destructive, reduce-motion), logs `~/Library/Logs/SimRack/` (rotated, no PII), screenshots/recordings `~/Pictures/SimRack/`, Launch at login `~/Library/LaunchAgents/dev.simrack.app.plist` (M6-01 only; prefer `SMAppService` on macOS 13+ if it is simpler to make reliable).
 
 ### 4.5 Performance budgets
-Startup < 300 ms · idle RSS < 60 MB (20 devices < 90 MB) · idle CPU < 1% · binary < 25 MB/arch · action ack < 50 ms. Release profile: `lto="fat"`, `codegen-units=1`, `strip=true`, `panic="abort"`.
+Startup < 700 ms · idle RSS < 150 MB (20 devices < 200 MB) · idle CPU < 1% · binary < 25 MB/arch · action ack < 50 ms. Revised in ADR 0002 after the M0-05 spike (Slint 1.19/FemtoVG baseline ~118 MB, ~590 ms). Release profile: `lto="fat"`, `codegen-units=1`, `strip=true`, `panic="abort"`.
 
 ### 4.6 Engineering standards (pragmatic)
 `cargo fmt`, `clippy -D warnings`, `cargo deny`, tests with `FakeRunner` + fixtures, `tracing` logs, ADRs for non-obvious decisions (`docs/decisions/NNNN-title.md`: context, decision, consequences), conventional commits, small PRs/commits. No mocks of our own code beyond `FakeRunner`. Integration tests that need real simulators are `#[ignore]` and run via `just it-ios` / `just it-android`.

@@ -11,7 +11,8 @@ description: Build SimRack's Slint components and screens in the Tactile Instrum
 
 - **No hex values** in `.slint` or CSS component files. Use `Theme.*` from the generated `theme.slint`. The only exception is the generated theme file itself.
 - **No guessed properties.** Check the Slint docs for the version pinned in `Cargo.toml` (`slint::Rectangle`, `TouchArea`, `accessible-*`, `states`, animations, `drop-shadow-*`). If unsure, run the gallery and check the compiler error.
-- **Use the shadow approach in `docs/decisions/0002-shadows.md`.** Do not invent a third approach. Build `Raised` and `Inset` once and reuse them.
+- **Use the shadow approach in `docs/decisions/0002-shadows.md`.** Accepted recipe: FemtoVG, two layered drop shadows for raised surfaces, border/gradient fallback for inset. Do **not** use `inner-shadow-*` in v1 (Skia-only; Skia is not built). Do not invent a third approach.
+- Do not exceed the revised budgets: idle RSS ≤ 150 MB, startup ≤ 700 ms, idle CPU < 1%.
 - **Never block the UI thread.** No I/O, sleeps or file walks in `.slint` or on the main thread. Send results with `slint::invoke_from_event_loop`.
 
 ## Component checklist
@@ -58,6 +59,7 @@ For every interactive component (`Key`, `Pill`, `Switch`, `Slider`, `InsetField`
 ## Performance
 
 - Idle CPU ~0%, frame time < 8 ms, no continuous timers except the booting LED.
+- Revised budgets (ADR 0002): idle RSS ≤ 150 MB, startup ≤ 700 ms.
 - Do not rebuild `VecModel`s. Apply minimal insert/remove/update operations from the diff.
 - No layout shift when display-panel text updates; reserve space.
 - Respect the budgets in `EXECUTION_PLAN.md` §4.5 and run `just perf` for M3-07.

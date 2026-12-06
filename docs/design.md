@@ -160,7 +160,7 @@ Rules: sentence case for UI text; uppercase only for display-panel eyebrows and 
 | `display` | inset `0 0 0 3 display.bezel` | same | Display panel |
 | `selected` | 2 px inner ring in `color.accent` | same | Selected device card |
 
-**Slint implementation note** *(verify)*: Slint's `Rectangle` supports a single drop shadow and no inset shadow. Plan to build the two-sided soft shadow with layered rectangles, or with pre-rendered 9-slice shadow images generated from the tokens. Prototype this first, because it drives the performance budget (idle CPU ~0%, frame time under 8 ms).
+**Slint implementation note** *(verified in ADR 0002)*: Slint has one drop shadow per `Rectangle` and, since 1.19, `inner-shadow-*` on Skia only. ADR 0002 uses two layered drop shadows for raised surfaces on FemtoVG, a border/gradient fallback for inset, and defers 9-slice assets. The renderer is FemtoVG; Skia is not built. Idle RSS is budgeted at 150 MB and startup at 700 ms (revised from 60 MB/300 ms after the M0-05 spike).
 
 ### 4.5 Iconography
 
@@ -437,10 +437,12 @@ CSS variables on `:root`, redefined under `prefers-color-scheme: dark` and a `da
 
 | Budget | Target |
 |---|---|
+| Startup | < 700 ms |
+| Idle RSS | < 150 MB (20 devices < 200 MB) |
 | Frame time | < 8 ms at 120 Hz |
 | Action acknowledgment | < 50 ms |
 | Idle CPU | ~0% (no continuous animations except a booting LED) |
-| Shadow rendering | Prototype in Slint first (see 4.4); fall back to pre-rendered 9-slice assets |
+| Shadow rendering | ADR 0002: two layered drop shadows on FemtoVG; border inset; 9-slice deferred |
 
 ---
 

@@ -1,6 +1,6 @@
 # 0002 — Shadow strategy and renderer
 
-- **Status:** proposed (M0-05 human gate; budget decision pending)
+- **Status:** accepted (human-approved 2026-12-05; revised budgets 150 MB / 700 ms)
 - **Date:** 2026-12-05
 - **Task:** M0-05
 - **Deciders:** human, agent
@@ -37,14 +37,14 @@ Skia build failure: `bindgen 0.73.2` fails with “multiple different versions o
 
 Reference debug run (not used for budgets): 135 MB, 2.9% CPU, 655–769 ms startup.
 
-## Decision (proposed)
+## Decision (accepted)
 
 1. **Renderer:** FemtoVG (Slint default).
 2. **Raised surfaces:** recipe **A** — two layered rectangles, one drop shadow each.
 3. **Inset surfaces:** border plus a subtle gradient fallback. Native inner shadows are not available on FemtoVG.
 4. **Skia:** not adopted for v1. The only feature it adds is native inner shadows; the build currently fails, and it increases the binary/perf risk. Revisit only if the border inset fails visual review and the bindgen/syn conflict is fixed.
 5. **9-slice:** not implemented in this spike. It was the original fallback; the native inner-shadow discovery made it unnecessary. Keep it as a follow-up only if the human rejects the border inset.
-6. **Budgets:** the 60 MB idle RSS and 300 ms startup targets are not achievable with Slint 1.19.1 on macOS (measured ~118–123 MB and ~590–620 ms, and trimming accessibility/software did not help). Proposed revision: **idle RSS ≤ 150 MB**, **startup ≤ 700 ms**, keep **idle CPU < 1%** and the **frame target at 8 ms** for interactive frames. The full app will be measured again in M3-07.
+6. **Budgets:** the 60 MB idle RSS and 300 ms startup targets are not achievable with Slint 1.19.1 on macOS (measured ~118–123 MB and ~590–620 ms, and trimming accessibility/software did not help). **Approved revision: idle RSS ≤ 150 MB, startup ≤ 700 ms**, keep **idle CPU < 1%** and the **frame target at 8 ms** for interactive frames. The full app will be measured again in M3-07.
 
 ## Alternatives rejected
 
@@ -58,13 +58,14 @@ Reference debug run (not used for budgets): 135 MB, 2.9% CPU, 655–769 ms start
 
 ## Consequences
 
-- **If approved:** update `EXECUTION_PLAN.md` §4.5, `docs/design.md` §9.4 and M3-07 to the revised budgets; record the acceptance in this ADR.
+- **Approved 2026-12-05:** the revised budgets are applied to `EXECUTION_PLAN.md` §4.5, `docs/design.md` §9.4 and M3-07.
 - M3-02 builds `Raised`/`Inset` with recipe A and the border inset; no `inner-shadow-*` in shipped components until Skia is revisited.
 - The `slint-neumorphic-ui` skill's shadow guidance changes from “pre-rendered 9-slice” to “A layered drop + border inset”.
 - The app keeps Slint’s default features (accessibility, software renderer, system tray); trimming did not reduce memory.
 - The real app’s RSS will be higher than the spike’s because it loads the device list and more screens; the revised budget needs headroom.
 - M3-07 must measure the packaged app and confirm the revised numbers.
+- Final visual QA against mockups A/G remains at M3-02/M6-05; this spike approved the path, not every pixel.
 
-## Human gate
+## Approval
 
-Run `cd spikes/slint-shadows && cargo run --release`. Toggle Night; compare the A and B cards; look at the menu-bar tray. Approve the shadow/renderer choice **and** the revised budgets, or choose software/9-slice/toolkit fallback. Do not mark M0-05 done before that.
+Human approved the shadow/renderer path and the revised budgets on 2026-12-05. Final visual QA against mockups A/G remains at M3-02/M6-05; the tray visual check is at M6-02.

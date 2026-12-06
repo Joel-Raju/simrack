@@ -45,8 +45,8 @@ Outcome: a themed, fast desktop app that lists devices live and runs lifecycle a
 
 ### M3-07 Performance gates (P0) — skill `perf-budget-check`
 **Goal:** budgets are measured and enforced.
-**Details:** create `scripts/perf/startup.sh`, `rss.sh`, `cpu.sh`, `size.sh` and `just perf` (builds release, runs all, prints PASS/FAIL per budget with numbers, exits non-zero on any FAIL). Add a CI job that runs `just perf` on `macos-latest` (report only for the first week, then blocking). If a budget fails, profile first, fix the cause, rerun; never loosen a budget without a human-approved ADR.
-**Gate (AUTO):** `just perf` prints PASS for: startup median < 300 ms, idle RSS < 60 MB (5 fake devices) and < 90 MB (20), idle CPU < 1%, binary < 25 MB.
+**Details:** create `scripts/perf/startup.sh`, `rss.sh`, `cpu.sh`, `size.sh` and `just perf` (builds release, runs all, prints PASS/FAIL per budget with numbers, exits non-zero on any FAIL). Add a CI job that runs `just perf` on `macos-latest` (report only for the first week, then blocking). If a budget fails, profile first, fix the cause, rerun; never loosen a budget without a human-approved ADR. The budgets were revised in ADR 0002: startup < 700 ms, idle RSS < 150 MB (5 fake devices) and < 200 MB (20), idle CPU < 1%, binary < 25 MB.
+**Gate (AUTO):** `just perf` prints PASS for: startup median < 700 ms, idle RSS < 150 MB (5 fake devices) and < 200 MB (20), idle CPU < 1%, binary < 25 MB.
 **Commit:** `chore(perf): measure and enforce performance budgets`
 
 ### M3-08 Command palette ⌘K (P0)
