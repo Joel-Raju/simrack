@@ -5,7 +5,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 ## Status
 | Task | State | Commit | Gate evidence (paste command + result summary) |
 |---|---|---|---|
-| M0-01 Scaffold the monorepo (P0) | done | — | `cargo check --workspace` exit 0 · `just verify` exit 0 (fmt/clippy/0 tests/deny) · `pnpm install --frozen-lockfile && just web` exit 0 (3 tasks) |
+| M0-01 Scaffold the monorepo (P0) | done | aad3ac4 | `cargo check --workspace` exit 0 · `just verify` exit 0 (fmt/clippy/0 tests/deny) · `pnpm install --frozen-lockfile && just web` exit 0 (3 tasks) |
 | M0-02 CI (P0) | todo | | |
 | M0-03 Slint license decision (P0 ·HUMAN gate) | todo | | |
 | M0-04 Design tokens pipeline (P0) | todo | | |
