@@ -10,7 +10,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M0-03 Slint license decision (P0 ·HUMAN gate) | done | 2972528 | ADR 0001 (MIT + royalty-free 2.0, `AboutSlint` only) · human approved 2026-12-05 · `cargo deny check licenses` exit 0 (Slint enters the graph in M0-05) |
 | M0-04 Design tokens pipeline (P0) | done | fa6ad66 | `cargo xtask tokens --check` ok · `cargo xtask contrast --table` 38 checks, 0 failed (report-only) · `cargo test -p xtask` 6 passed · `just verify` exit 0 |
 | M0-05 Spike: Slint tactile controls and shadows (P0 ·HUMAN gate) | done | 246da05 | Skia + Slint 1.18.1 accepted; 128 MB RSS, 0.0% CPU, 286–292 ms startup, 12 MB LTO binary; FemtoVG 1.18.1 120 MB/424–492 ms; Skia on 1.19.1 build failed (bindgen/syn) → pinned 1.18.1; ADR 0002/0006 accepted; tray visual at M6-02 |
-| M0-06 ToolRunner and process crate (P0) | done | — | `cargo test -p simrack-proc` 8 passed · `just verify` exit 0 (fmt/clippy/deny) · `cargo xtask tokens --check` ok |
+| M0-06 ToolRunner and process crate (P0) | done | caa7cf7 | `cargo test -p simrack-proc` 8 passed · `just verify` exit 0 (fmt/clippy/deny) · `cargo xtask tokens --check` ok |
 | M0-07 Spike: iOS rotation, shell and Apple Events (P0 ·HUMAN gate) | todo | | |
 | M0-08 Spike: Android emulator control (P0 ·HUMAN gate) | todo | | |
 | M1-01 Domain model and errors (P0) | todo | | |
