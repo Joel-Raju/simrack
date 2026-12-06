@@ -11,8 +11,9 @@ description: Build SimRack's Slint components and screens in the Tactile Instrum
 
 - **No hex values** in `.slint` or CSS component files. Use `Theme.*` from the generated `theme.slint`. The only exception is the generated theme file itself.
 - **No guessed properties.** Check the Slint docs for the version pinned in `Cargo.toml` (`slint::Rectangle`, `TouchArea`, `accessible-*`, `states`, animations, `drop-shadow-*`). If unsure, run the gallery and check the compiler error.
-- **Use the shadow approach in `docs/decisions/0002-shadows.md`.** Accepted recipe: FemtoVG, two layered drop shadows for raised surfaces, border/gradient fallback for inset. Do **not** use `inner-shadow-*` in v1 (Skia-only; Skia is not built). Do not invent a third approach.
-- Do not exceed the revised budgets: idle RSS ≤ 150 MB, startup ≤ 700 ms, idle CPU < 1%.
+- **Use the shadow approach in `docs/decisions/0002-shadows.md`.** Accepted recipe: Skia (Slint 1.18.1), two layered drop shadows for raised surfaces, native `inner-shadow-*` for inset. Keep the border fallback only for a non-Skia build. Do not invent a third approach.
+- Use the pinned Slint feature set: `std`, `backend-winit`, `renderer-skia`, `accessibility`, `system-tray`, `compat-1-2`, with default features off; do not enable FemtoVG or the software renderer.
+- Do not exceed the revised budgets: idle RSS ≤ 150 MB, startup ≤ 700 ms, idle CPU < 1%, binary ≤ 25 MB/arch.
 - **Never block the UI thread.** No I/O, sleeps or file walks in `.slint` or on the main thread. Send results with `slint::invoke_from_event_loop`.
 
 ## Component checklist

@@ -9,7 +9,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M0-02 CI (P0) | done | 3abb224 | YAML parse ok (3 files) · actionlint 1.7.12 ok · `just verify` exit 0 · rust.yml runs `just verify`; web.yml runs `pnpm install --frozen-lockfile` + `pnpm turbo run lint typecheck build` |
 | M0-03 Slint license decision (P0 ·HUMAN gate) | done | 2972528 | ADR 0001 (MIT + royalty-free 2.0, `AboutSlint` only) · human approved 2026-12-05 · `cargo deny check licenses` exit 0 (Slint enters the graph in M0-05) |
 | M0-04 Design tokens pipeline (P0) | done | fa6ad66 | `cargo xtask tokens --check` ok · `cargo xtask contrast --table` 38 checks, 0 failed (report-only) · `cargo test -p xtask` 6 passed · `just verify` exit 0 |
-| M0-05 Spike: Slint tactile controls and shadows (P0 ·HUMAN gate) | done | 246da05 | FemtoVG/A/border accepted; 118 MB RSS, 0.1% CPU, 574–597 ms vs revised 150 MB/1%/700 ms; software 101 MB; Skia build failed (bindgen/syn); ADR 0002/0006 accepted; tray visual at M6-02 |
+| M0-05 Spike: Slint tactile controls and shadows (P0 ·HUMAN gate) | done | 246da05 | Skia + Slint 1.18.1 accepted; 128 MB RSS, 0.0% CPU, 286–292 ms startup, 12 MB LTO binary; FemtoVG 1.18.1 120 MB/424–492 ms; Skia on 1.19.1 build failed (bindgen/syn) → pinned 1.18.1; ADR 0002/0006 accepted; tray visual at M6-02 |
 | M0-06 ToolRunner and process crate (P0) | todo | | |
 | M0-07 Spike: iOS rotation, shell and Apple Events (P0 ·HUMAN gate) | todo | | |
 | M0-08 Spike: Android emulator control (P0 ·HUMAN gate) | todo | | |
@@ -102,8 +102,8 @@ Do not start a task before these inputs exist.
 - Toolchain bumped to Rust 1.96.0 in M0-05: Slint 1.19.1's dependency graph requires it. Slint is now pinned to 1.19.1.
 - All design decisions in `design.md` §10 are resolved: Cloud contrast, focus ring, Night gradient, icons, primary key, search/palette.
 - License: SimRack MIT + Slint Royalty-free 2.0 (ADR 0001). M0-03 still needs the exact `cargo metadata` SPDX expression, `cargo deny check licenses`, and the human sign-off.
-- M0-05 accepted: FemtoVG + layered drop + border inset; budgets revised to 150 MB / 700 ms (ADR 0002). Tray is the built-in `SystemTrayIcon` (ADR 0006); visual check at M6-02.
-- M0-05 spike: `cd spikes/slint-shadows && cargo run --release`. Toggle Night and compare the A/B cards.
+- M0-05 accepted: Skia + Slint 1.18.1, layered drop for raised, native inner shadows for inset; budgets 150 MB / 700 ms (ADR 0002). Tray is the built-in `SystemTrayIcon` (ADR 0006); visual check at M6-02.
+- M0-05 spike: `cd spikes/slint-shadows && cargo run --release` (Skia-only); toggle Night and compare the A/B cards.
 - M0-05 now also checks tray integration (ADR 0006); M0-07 now also records the iOS shell and Apple Events facts (ADR 0003).
 - Next milestone gate before UI work: M0-01 → M0-04 → ADR 0001/0002 → M3-02. The Cloud palette is now `accent-top #C0392B`, hint white, LEDs `#1F7A3A`/`#8A6200`/`#5E6A7C`; Night is `accent-top #FF7A5A` → `accent #EB5E3D`.
 - Skills now live in `.opencode/skill/` (six). Load the one named by the task.

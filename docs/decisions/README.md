@@ -9,7 +9,7 @@ ADRs are written while the evidence is fresh, not at release time. If a decision
 | ADR | Title | Status |
 |---|---|---|
 | 0001 | Slint license | accepted (MIT app + royalty-free Slint) |
-| 0002 | Shadow strategy and renderer | accepted (M0-05; FemtoVG, 150 MB / 700 ms) |
+| 0002 | Shadow strategy and renderer | accepted (M0-05; Skia + Slint 1.18.1) |
 | 0003 | iOS rotation, shell and Apple Events | planned (M0-07) |
 | 0004 | Android emulator control | planned (M0-08) |
 | 0005 | v1 visual decisions: Cloud palette, focus ring, Night key, icons | accepted (planning) |

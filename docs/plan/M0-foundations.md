@@ -46,7 +46,7 @@ Outcome: repo builds, CI is set, tokens generate, the runner exists, and the ris
 In the same spike, check **tray feasibility**: prefer Slint's built-in `SystemTrayIcon` (default `system-tray` feature) with a menu; only fall back to `tray-icon` + `muda` if the built-in cannot integrate. Write `docs/decisions/0006-tray-integration.md` with the result and fallback. If neither works, recommend the minimal `objc2` menu or defer the tray to post-v1; do not block M6-02 on an unproven crate.
 
 Write `docs/decisions/0002-shadows.md`: table of measurements, chosen approach and renderer, how `Raised`/`Inset` components will be built.
-**Gate (FILE + HUMAN):** ADR 0002 has measured numbers and a decision; ADR 0006 records the tray result or fallback; criteria to pass: idle RSS < 150 MB, idle CPU < 1%, startup < 700 ms (revised in ADR 0002). Human approved the path on 2026-12-05; final visual QA against mockups A/G remains at M3-02/M6-05, and the tray visual check is at M6-02.
+**Gate (FILE + HUMAN):** ADR 0002 has measured numbers and a decision; ADR 0006 records the tray result or fallback; criteria to pass: idle RSS < 150 MB, idle CPU < 1%, startup < 700 ms (revised in ADR 0002). Human approved the Skia path on 2026-12-05; final visual QA against mockups A/G remains at M3-02/M6-05, and the tray visual check is at M6-02.
 **Commit:** `docs: ADR 0002 shadows and ADR 0006 tray check (+spike)`
 
 ### M0-06 ToolRunner and process crate (P0)
