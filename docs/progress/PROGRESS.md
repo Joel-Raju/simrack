@@ -7,7 +7,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 |---|---|---|---|
 | M0-01 Scaffold the monorepo (P0) | done | aad3ac4 | `cargo check --workspace` exit 0 · `just verify` exit 0 (fmt/clippy/0 tests/deny) · `pnpm install --frozen-lockfile && just web` exit 0 (3 tasks) |
 | M0-02 CI (P0) | done | 3abb224 | YAML parse ok (3 files) · actionlint 1.7.12 ok · `just verify` exit 0 · rust.yml runs `just verify`; web.yml runs `pnpm install --frozen-lockfile` + `pnpm turbo run lint typecheck build` |
-| M0-03 Slint license decision (P0 ·HUMAN gate) | todo | | |
+| M0-03 Slint license decision (P0 ·HUMAN gate) | done | — | ADR 0001 (MIT + royalty-free 2.0, `AboutSlint` only) · human approved 2026-12-05 · `cargo deny check licenses` exit 0 (Slint enters the graph in M0-05) |
 | M0-04 Design tokens pipeline (P0) | todo | | |
 | M0-05 Spike: Slint tactile controls and shadows (P0 ·HUMAN gate) | todo | | |
 | M0-06 ToolRunner and process crate (P0) | todo | | |

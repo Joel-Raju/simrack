@@ -1,6 +1,6 @@
 # 0001 — Slint license: MIT app, royalty-free Slint
 
-- **Status:** accepted (planning; `cargo metadata` check still runs in M0-03)
+- **Status:** accepted (human-approved 2026-12-05; the Slint crate enters the graph in M0-05, where `cargo deny check licenses` is re-checked)
 - **Date:** 2026-12-05
 - **Task:** M0-03
 - **Deciders:** human, agent
@@ -56,5 +56,6 @@ Sources:
 
 - The app's About screen carries the Slint widget; the site carries no Slint badge.
 - The distributed binary includes Slint's license notice; the MIT `LICENSE` covers SimRack code only.
-- `cargo deny check licenses` is part of `just verify`; M0-03 cannot pass until the workspace exists and the exact expression is confirmed.
+- `cargo deny check licenses` is part of `just verify`; the allow-list entry is in place. Slint is not in the dependency graph yet, so the crate expression is re-checked when M0-05 adds it.
+- Slint is pinned to 1.18.1 because 1.19.1 requires Rust 1.95; the repo pins Rust 1.93.0.
 - No copyleft obligation on SimRack's source; no license fee for v1.
