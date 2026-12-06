@@ -1,0 +1,14 @@
+Apple Events were not exercised because the only candidate feature (iOS
+rotation) is being cut.
+
+A valid Apple Development identity is available:
+  Apple Development: joelraju@ymail.com (PLV3Z27GQX)
+
+If a later feature needs osascript, build a signed app with:
+- com.apple.security.automation.apple-events in the entitlements;
+- NSAppleEventsUsageDescription in Info.plist;
+- codesign --options runtime --entitlements;
+- a user-granted Automation TCC prompt.
+
+For the M4-05 open-shell fallback, prefer a temporary .command file opened with
+`open`; that needs no Apple Events and no entitlement.

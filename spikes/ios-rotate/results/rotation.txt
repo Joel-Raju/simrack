@@ -1,0 +1,10 @@
+rotation was not measured:
+- simctl has no orientation command (help has no rotate/orientation entry).
+- Simulator.app is not installed in this Xcode, so osascript cannot target a
+  Simulator process or menu.
+- System Events Accessibility is false; menu clicks and keystrokes would be
+  blocked even if the app were present.
+- No latency or focus-theft numbers exist.
+
+A human on a Mac with Simulator.app and Accessibility granted can run
+`./rotate.sh right`, `./rotate.sh left`, and `./rotate.sh right keys`.

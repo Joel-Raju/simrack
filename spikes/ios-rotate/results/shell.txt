@@ -1,0 +1,30 @@
+== device PATH: launchctl ==
+xcrun simctl spawn <udid> launchctl print system
+system = {
+	type = system
+	handle = 0
+	active count = 217
+	service count = 6
+	active service count = 5
+	maximum allowed shutdown time = 30 s
+	service stats = { ... }
+
+== sh ==
+xcrun simctl spawn <udid> sh -c 'echo ok'
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=2):
+The operation couldn't be completed. No such file or directory
+
+== /bin/sh ==
+xcrun simctl spawn <udid> /bin/sh -c 'echo ok'
+An error was encountered processing the command (domain=com.apple.CoreSimulator.LaunchdSimError, code=111):
+Process spawn via launchd failed.
+Underlying error (domain=SimXPCErrorDomain, code=111):
+	Invalid or missing Program/ProgramArguments
+
+== absolute host binary ==
+xcrun simctl spawn <udid> /bin/echo hello
+same launchd error 111 (absolute host path; use the device PATH)
+
+== standalone (-s) ==
+xcrun simctl spawn -s <udid> /bin/ls /
+lists the host root, not a simulator shell; not usable as an iOS shell.
