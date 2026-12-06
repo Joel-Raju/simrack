@@ -8,7 +8,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M0-01 Scaffold the monorepo (P0) | done | aad3ac4 | `cargo check --workspace` exit 0 · `just verify` exit 0 (fmt/clippy/0 tests/deny) · `pnpm install --frozen-lockfile && just web` exit 0 (3 tasks) |
 | M0-02 CI (P0) | done | 3abb224 | YAML parse ok (3 files) · actionlint 1.7.12 ok · `just verify` exit 0 · rust.yml runs `just verify`; web.yml runs `pnpm install --frozen-lockfile` + `pnpm turbo run lint typecheck build` |
 | M0-03 Slint license decision (P0 ·HUMAN gate) | done | 2972528 | ADR 0001 (MIT + royalty-free 2.0, `AboutSlint` only) · human approved 2026-12-05 · `cargo deny check licenses` exit 0 (Slint enters the graph in M0-05) |
-| M0-04 Design tokens pipeline (P0) | done | — | `cargo xtask tokens --check` ok · `cargo xtask contrast --table` 38 checks, 0 failed (report-only) · `cargo test -p xtask` 6 passed · `just verify` exit 0 |
+| M0-04 Design tokens pipeline (P0) | done | fa6ad66 | `cargo xtask tokens --check` ok · `cargo xtask contrast --table` 38 checks, 0 failed (report-only) · `cargo test -p xtask` 6 passed · `just verify` exit 0 |
 | M0-05 Spike: Slint tactile controls and shadows (P0 ·HUMAN gate) | todo | | |
 | M0-06 ToolRunner and process crate (P0) | todo | | |
 | M0-07 Spike: iOS rotation, shell and Apple Events (P0 ·HUMAN gate) | todo | | |
