@@ -1,0 +1,13 @@
+/target/
+**/target/
+node_modules/
+.pnpm-store/
+.turbo/
+.next/
+dist/
+.tools/
+.DS_Store
+*.log
+pnpm-debug.log*
+.env
+.env.*

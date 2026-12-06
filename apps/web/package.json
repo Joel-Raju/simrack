@@ -1,0 +1,10 @@
+{
+  "name": "@simrack/web",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "build": "echo 'web build placeholder'",
+    "lint": "echo 'web lint placeholder'",
+    "typecheck": "echo 'web typecheck placeholder'"
+  }
+}

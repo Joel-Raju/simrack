@@ -1,0 +1,107 @@
+# Progress log
+
+Update after every task. Newest last. States: `todo` · `in-progress` · `blocked` · `done`. A row stays `in-progress` until the gate and `just verify` pass. Keep gate evidence short (command + key result), not a full log.
+
+## Status
+| Task | State | Commit | Gate evidence (paste command + result summary) |
+|---|---|---|---|
+| M0-01 Scaffold the monorepo (P0) | done | — | `cargo check --workspace` exit 0 · `just verify` exit 0 (fmt/clippy/0 tests/deny) · `pnpm install --frozen-lockfile && just web` exit 0 (3 tasks) |
+| M0-02 CI (P0) | todo | | |
+| M0-03 Slint license decision (P0 ·HUMAN gate) | todo | | |
+| M0-04 Design tokens pipeline (P0) | todo | | |
+| M0-05 Spike: Slint tactile controls and shadows (P0 ·HUMAN gate) | todo | | |
+| M0-06 ToolRunner and process crate (P0) | todo | | |
+| M0-07 Spike: iOS rotation, shell and Apple Events (P0 ·HUMAN gate) | todo | | |
+| M0-08 Spike: Android emulator control (P0 ·HUMAN gate) | todo | | |
+| M1-01 Domain model and errors (P0) | todo | | |
+| M1-02 State store and diffing (P0) | todo | | |
+| M1-03 iOS: list devices, runtimes, device types (P0) | todo | | |
+| M1-04 iOS: lifecycle (P0) | todo | | |
+| M1-05 Android: SDK and tool discovery (P0) | todo | | |
+| M1-06 Android: list AVDs and running state (P0) | todo | | |
+| M1-07 Android: config.ini editor (P0) | todo | | |
+| M1-08 Android: lifecycle (P0) | todo | | |
+| M1-09 Refresh engine (P0) | todo | | |
+| M1-10 Disk usage (P0) | todo | | |
+| M2-01 CLI skeleton and device commands (P0) | todo | | |
+| M2-02 `simrack doctor` and shared env check (P0) | todo | | |
+| M3-01 App bootstrap (P0) | todo | | |
+| M3-02 Component library (P0) | todo | | |
+| M3-03 Sidebar (P0) | todo | | |
+| M3-04 Console screen (P0) | todo | | |
+| M3-05 Lifecycle actions in the UI (P0) | todo | | |
+| M3-06 Motion and reduced motion (P0) | todo | | |
+| M3-07 Performance gates (P0) | todo | | |
+| M3-08 Command palette ⌘K (P0) | todo | | |
+| M3-09 Shortcuts, focus, keyboard-only use (P0) | todo | | |
+| M4-01 Screenshot (P0) | todo | | |
+| M4-02 Screen recording (P0) | todo | | |
+| M4-03 Rotate (P0) | todo | | |
+| M4-04 Location (P0) | todo | | |
+| M4-05 Open shell (P0) | todo | | |
+| M4-06 Open URL and push (P0) | todo | | |
+| M4-07 Appearance and status bar (P0) | todo | | |
+| M4-08 Media, install, camera config (STRETCH) | todo | | |
+| M5-01 Catalog of hardware and system images (P0) | todo | | |
+| M5-02 Download manager (P0) | todo | | |
+| M5-03 New device wizard (P0) | todo | | |
+| M5-04 Environment check screen and Accessibility check (P0) | todo | | |
+| M5-05 First-run onboarding (P0) | todo | | |
+| M5-06 Android resources in the console (P0) | todo | | |
+| M6-01 Settings screen (P0) | todo | | |
+| M6-02 Tray menu (P0) | todo | | |
+| M6-03 Errors, empty states, copy (P0) | todo | | |
+| M6-04 Accessibility and contrast audit (P0) | todo | | |
+| M6-05 Light/dark QA (P0 ·HUMAN gate) | todo | | |
+| M7-01 Scriptable CLI additions (P0) | todo | | |
+| M7-02 React Native and Expo (P0) | todo | | |
+| M7-03 Flutter (P0) | todo | | |
+| M7-04 Kotlin Multiplatform (STRETCH) | todo | | |
+| M7-05 URL scheme `simrack://` (STRETCH) | todo | | |
+| M8-01 Next.js app and shell (P0) | todo | | |
+| M8-02 Landing page and tactile hero demo (P0) | todo | | |
+| M8-03 Docs (P0) | todo | | |
+| M8-04 Download page and SEO (P0) | todo | | |
+| M9-01 Security and robustness review (P0) | todo | | |
+| M9-02 Packaging (P0) | todo | | |
+| M9-03 Sign and notarize (P0 ·HUMAN gate) | todo | | |
+| M9-04 Release workflow and Homebrew (P0) | todo | | |
+| M9-05 Traceability and acceptance (P0 ·HUMAN gate) | todo | | |
+| M9-06 Launch checklist (P0 ·HUMAN gate) | todo | | |
+
+## Dependencies
+
+Do not start a task before these inputs exist.
+
+| Task | Needs |
+|---|---|
+| M0-05 | M0-04 tokens (`Theme`), ADR 0001 approved (Slint license) |
+| M1-06 | M0-08 fixtures (`emulator -list-avds`, `adb devices`, `config.ini` samples) |
+| M1-07 | M1-06 read-only `ConfigIni` parser |
+| M3-02 | M0-04 tokens, ADR 0002 |
+| M3-07 | M3-01…M3-06 |
+| M3-08 | M3-03, M3-04 |
+| M4-01..M4-03 | M1-04 (iOS) and M1-08 (Android) lifecycle; M4-03 also ADR 0003 |
+| M4-05 | M0-07 shell result (ADR 0003) |
+| M5-03 | M5-01, M5-02 |
+| M5-04 | M2-02 shared env check |
+| M5-05 | M5-04 |
+| M6-01 | M3-01 config/theme, ADR 0001 (`AboutSlint`) |
+| M6-02 | M0-05 tray result (ADR 0006), M3-01 |
+| M8-01 | M0-04 tokens |
+| M8-03 | M2-01 CLI |
+| M9-05 | all P0 tasks |
+
+## Blocked
+(none)
+
+## Notes for next session
+
+- M0-01 done. Local dev tools are under `.tools/` (gitignored): `just` 1.59.0, `cargo-deny` 0.21.0. `cargo-deny` 0.22.3 requires Rust 1.95; the repo pins Rust 1.93.0.
+- Slint is pinned to 1.18.1 because 1.19.1 requires Rust 1.95.
+- All design decisions in `design.md` §10 are resolved: Cloud contrast, focus ring, Night gradient, icons, primary key, search/palette.
+- License: SimRack MIT + Slint Royalty-free 2.0 (ADR 0001). M0-03 still needs the exact `cargo metadata` SPDX expression, `cargo deny check licenses`, and the human sign-off.
+- M0-05 now also checks tray integration (ADR 0006); M0-07 now also records the iOS shell and Apple Events facts (ADR 0003).
+- Next milestone gate before UI work: M0-01 → M0-04 → ADR 0001/0002 → M3-02. The Cloud palette is now `accent-top #C0392B`, hint white, LEDs `#1F7A3A`/`#8A6200`/`#5E6A7C`; Night is `accent-top #FF7A5A` → `accent #EB5E3D`.
+- Skills now live in `.opencode/skill/` (six). Load the one named by the task.
+- Traceability is task-based until a PRD is supplied (`docs/plan/M9-release.md`, M9-05).

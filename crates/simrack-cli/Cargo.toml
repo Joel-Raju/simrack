@@ -1,0 +1,13 @@
+[package]
+name = "simrack-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "simrack"
+path = "src/main.rs"
+
+[dependencies]
