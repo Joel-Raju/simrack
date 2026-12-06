@@ -1,0 +1,71 @@
+// GENERATED — run cargo xtask tokens
+
+import "./fonts/SpaceGrotesk-Variable.ttf";
+import "./fonts/JetBrainsMono-Variable.ttf";
+
+export global Theme {
+    in-out property <bool> dark: false;
+
+    out property <color> accent: dark ? #EB5E3D : #D4432B;
+    out property <color> accent-edge: dark ? #B8412A : #9E2E1B;
+    out property <color> accent-glow: dark ? #4A2A24 : #E5B4A8;
+    out property <color> accent-top: dark ? #FF7A5A : #C0392B;
+    out property <color> canvas: dark ? #20242C : #E8F0F8;
+    out property <color> destructive: dark ? #FF8A7A : #B3321E;
+    out property <color> display-bezel: dark ? #2A2D33 : #2A2D33;
+    out property <color> display-bg: dark ? #0E1014 : #14161A;
+    out property <color> display-grille: dark ? #FF8A5B : #FF8A5B;
+    out property <color> display-heading: dark ? #FFB08C : #FFB08C;
+    out property <color> display-text: dark ? #FF8A5B : #FF8A5B;
+    out property <color> key-bottom: dark ? #232832 : #DCE5F0;
+    out property <color> key-edge: dark ? #14171C : #B5C4D8;
+    out property <color> key-top: dark ? #2E3440 : #F6F9FC;
+    out property <color> off: dark ? #8A97AD : #5E6A7C;
+    out property <color> on-accent: dark ? #1A1210 : #FFFFFF;
+    out property <color> on-accent-muted: dark ? #3A1A12 : #FFFFFF;
+    out property <color> shadow-dark: dark ? #15181E : #C9D6E6;
+    out property <color> shadow-light: dark ? #2F3541 : #FFFFFF;
+    out property <color> status-ok: dark ? #3DDC84 : #1F7A3A;
+    out property <color> status-warn: dark ? #E0A100 : #8A6200;
+    out property <color> surface: dark ? #262B34 : #EDF3FA;
+    out property <color> text: dark ? #E6EAF0 : #2B3446;
+    out property <color> text-muted: dark ? #A3ACBB : #55627A;
+    out property <color> track-fill: dark ? #5C6B85 : #9FB3CF;
+
+    out property <length> radius-card: 22px;
+    out property <length> radius-field: 16px;
+    out property <length> radius-key: 20px;
+    out property <length> radius-pill: 14px;
+    out property <length> radius-switch: 17px;
+
+    out property <length> space-4: 4px;
+    out property <length> space-8: 8px;
+    out property <length> space-10: 10px;
+    out property <length> space-12: 12px;
+    out property <length> space-14: 14px;
+    out property <length> space-16: 16px;
+    out property <length> space-20: 20px;
+    out property <length> space-22: 22px;
+    out property <length> space-28: 28px;
+
+    out property <float> opacity-grille: 0.7;
+
+    out property <duration> motion-panel: 200ms;
+    out property <duration> motion-press: 80ms;
+    out property <duration> motion-pulse: 1200ms;
+    out property <duration> motion-release: 120ms;
+    out property <duration> motion-state: 150ms;
+    out property <duration> motion-switch: 160ms;
+    out property <duration> motion-toast-in: 220ms;
+    out property <duration> motion-toast-out: 160ms;
+
+    out property <length> type-body: 15px;
+    out property <length> type-caption: 13px;
+    out property <length> type-display: 38px;
+    out property <length> type-logo: 26px;
+    out property <string> font-mono: "JetBrains Mono";
+    out property <length> type-mono-label: 12px;
+    out property <length> type-mono-value: 14px;
+    out property <length> type-title: 17px;
+    out property <string> font-ui: "Space Grotesk";
+}
