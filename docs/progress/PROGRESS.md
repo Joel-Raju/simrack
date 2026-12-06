@@ -6,7 +6,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | Task | State | Commit | Gate evidence (paste command + result summary) |
 |---|---|---|---|
 | M0-01 Scaffold the monorepo (P0) | done | aad3ac4 | `cargo check --workspace` exit 0 · `just verify` exit 0 (fmt/clippy/0 tests/deny) · `pnpm install --frozen-lockfile && just web` exit 0 (3 tasks) |
-| M0-02 CI (P0) | todo | | |
+| M0-02 CI (P0) | done | — | YAML parse ok (3 files) · actionlint 1.7.12 ok · `just verify` exit 0 · rust.yml runs `just verify`; web.yml runs `pnpm install --frozen-lockfile` + `pnpm turbo run lint typecheck build` |
 | M0-03 Slint license decision (P0 ·HUMAN gate) | todo | | |
 | M0-04 Design tokens pipeline (P0) | todo | | |
 | M0-05 Spike: Slint tactile controls and shadows (P0 ·HUMAN gate) | todo | | |
@@ -97,6 +97,7 @@ Do not start a task before these inputs exist.
 
 ## Notes for next session
 
+- M0-02 done. `actionlint` 1.7.12 is installed under `.tools/bin` (gitignored) for local workflow checks.
 - M0-01 done. Local dev tools are under `.tools/` (gitignored): `just` 1.59.0, `cargo-deny` 0.21.0. `cargo-deny` 0.22.3 requires Rust 1.95; the repo pins Rust 1.93.0.
 - Slint is pinned to 1.18.1 because 1.19.1 requires Rust 1.95.
 - All design decisions in `design.md` §10 are resolved: Cloud contrast, focus ring, Night gradient, icons, primary key, search/palette.
