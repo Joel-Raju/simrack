@@ -27,7 +27,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M2-02 `simrack doctor` and shared env check (P0 ·HUMAN gate) | done | 0771231 | `cargo test -p simrack-core env` 9 passed · `cargo test -p simrack-cli doctor` 3 passed · real `doctor` exit 0, all required Ready; human confirmed matches · `just verify` exit 0 |
 | M3-01 App bootstrap (P0) | done | 49092c1 | `cargo test -p simrack-desktop` 5 passed · `gtimeout 5 just fake` logged `interactive elapsed_ms=317` · `just verify` exit 0 |
 | M3-02 Component library (P0 ·HUMAN gate) | done | cd6ebd6 | `cargo test -p simrack-ui` 6 passed · gallery opens · human approved Cloud/Night · `just verify` exit 0 |
-| M3-03 Sidebar (P0) | done | — | `cargo test -p simrack-ui sidebar` 6 passed · `just fake` fixture sidebar human-approved · `just verify` exit 0 |
+| M3-03 Sidebar (P0) | done | d640202 | `cargo test -p simrack-ui sidebar` 6 passed · `just fake` fixture sidebar human-approved · `just verify` exit 0 |
 | M3-04 Console screen (P0) | todo | | |
 | M3-05 Lifecycle actions in the UI (P0) | todo | | |
 | M3-06 Motion and reduced motion (P0) | todo | | |
