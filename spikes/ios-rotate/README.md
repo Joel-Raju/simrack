@@ -14,8 +14,10 @@ Throwaway spike. Not shipped. It answers three questions:
   `/Applications/Xcode.app/Contents/Applications/DeviceHub.app`, process
   `DeviceHub`, bundle `com.apple.dt.Devices`. `open -a DeviceHub` works.
 - `System Events` Accessibility (`UI elements enabled`) is **false** for the
-  agent's terminal. Menu clicks and keystrokes will be blocked until it is
-  granted.
+  agent's terminal. Direct UI-scripting calls fail with:
+  `osascript is not allowed assistive access. (-1728)` / `(-1719)`.
+  The responsible app is `/Applications/OpenCode.app`. Grant Accessibility
+  there (or run the script from a Terminal you grant).
 - The iOS runtime has **no `/bin/sh` or `sh`**. `simctl spawn <udid> launchctl
   print system` works via the device `$PATH`; absolute host paths such as
   `/bin/echo` fail with launchd error 111.

@@ -25,7 +25,7 @@ The earlier “Simulator.app missing” result was a search for the old name. De
 |---|---|
 | `simctl` orientation command | **none** |
 | DeviceHub app | **present**; process `DeviceHub`; `open -a DeviceHub` works |
-| System Events Accessibility | **false** for the agent's terminal |
+| System Events Accessibility | **false**; `osascript` → `-1728` / `-1719`; responsible app is `/Applications/OpenCode.app` |
 | iOS shell `sh` / `/bin/sh` | **not present** |
 | `simctl spawn <udid> launchctl print system` | **works** (device `$PATH`) |
 | `simctl spawn <udid> /bin/echo` | fails: launchd error 111 (absolute host path) |
@@ -38,7 +38,9 @@ The earlier “Simulator.app missing” result was a search for the old name. De
 1. **Rotation: P1 opt-in, not P0, conditional on the DeviceHub run.** If menu or Cmd+←/→ works on the right device in **< 200 ms** with **no focus theft** and **at most one permission (Accessibility)**, ship it as an opt-in with an Accessibility explainer. If it steals focus or needs a second Automation permission, **cut it** from v1. No private frameworks.
 2. **No interactive iOS shell.** Mark the iOS shell capability absent. The one-shot path works: `simctl spawn <udid> <device-PATH binary>`; absolute host paths do not. The UI must not present a fake shell.
 3. **No Apple Events dependency in v1.** If rotation is cut, the only remaining candidate is open-shell. Prefer a temporary `.command` file opened with `open`; that avoids Apple Events and the hardened-runtime entitlement. If a later feature uses `osascript`, add `com.apple.security.automation.apple-events`, `NSAppleEventsUsageDescription`, and a signed-build TCC test.
-4. **Human confirmation required.** The GUI-Mac run decides P1 vs cut. The agent environment cannot grant Accessibility.
+4. **Human confirmation required.** Grant Accessibility to OpenCode (or run
+   the script from a Terminal you grant), then run the DeviceHub checks. The
+   agent session cannot grant TCC itself.
 
 ## Why P1 rather than cut immediately
 
@@ -58,9 +60,13 @@ The earlier “Simulator.app missing” result was a search for the old name. De
 
 ## Human gate
 
-On a GUI Mac with DeviceHub:
+On a GUI Mac with DeviceHub, grant Accessibility to OpenCode (or your terminal):
 
 ```sh
+# The agent already attempted this and hit:
+#   osascript is not allowed assistive access. (-1728) / (-1719)
+# Responsible app: /Applications/OpenCode.app
+
 xcrun simctl boot <udid>
 open -a DeviceHub
 xcrun simctl bootstatus <udid> -b
