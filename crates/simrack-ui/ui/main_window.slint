@@ -42,7 +42,9 @@ export component MainWindow inherits Window {
     in property <string> toast-message: "";
     in property <string> toast-fix: "";
     in property <string> toast-details: "";
+    in property <bool> toast-can-reveal: false;
     callback toast-details-open();
+    callback toast-reveal();
 
     in-out property <bool> dialog-open: false;
     in property <string> dialog-title: "";
@@ -225,9 +227,11 @@ export component MainWindow inherits Window {
         message: root.toast-message;
         fix: root.toast-fix;
         details: root.toast-details;
+        can-reveal: root.toast-can-reveal;
         x: (root.width - self.width) / 2;
         y: root.height - self.height - 28px;
         details-clicked => { root.toast-details-open(); }
+        reveal => { root.toast-reveal(); }
     }
 
     Dialog {

@@ -17,10 +17,13 @@ simrack-android = { path = "../simrack-android" }
 simrack-proc = { path = "../simrack-proc" }
 simrack-fixtures = { path = "../simrack-fixtures" }
 async-trait = "0.1"
+arboard = "3"
 clap = { version = "4", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt", "macros", "time"] }
 
 [dev-dependencies]
 assert_cmd = "2"
+tempfile = "3"

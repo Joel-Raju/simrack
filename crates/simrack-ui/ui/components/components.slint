@@ -178,7 +178,10 @@ export component Key inherits Rectangle {
 
         touch := TouchArea {
             enabled: root.enabled;
-            clicked => { root.clicked(); }
+            clicked => {
+                fs.focus();
+                root.clicked();
+            }
             double-clicked => { root.clicked(); }
         }
     }
@@ -279,7 +282,10 @@ export component Pill inherits Rectangle {
 
     touch := TouchArea {
         enabled: root.enabled;
-        clicked => { root.clicked(); }
+        clicked => {
+            fs.focus();
+            root.clicked();
+        }
     }
 
     Rectangle {
@@ -381,7 +387,10 @@ export component Switch inherits Rectangle {
 
     touch := TouchArea {
         enabled: root.enabled;
-        clicked => { root.toggle(); }
+        clicked => {
+            fs.focus();
+            root.toggle();
+        }
     }
 
     Rectangle {
@@ -746,7 +755,10 @@ export component DeviceCard inherits Rectangle {
 
     touch := TouchArea {
         enabled: root.enabled;
-        clicked => { root.clicked(); }
+        clicked => {
+            fs.focus();
+            root.clicked();
+        }
     }
 
     Rectangle {
@@ -848,10 +860,12 @@ export component Toast inherits Rectangle {
     in property <string> fix: "";
     in property <string> details: "";
     in property <bool> can-undo: false;
+    in property <bool> can-reveal: false;
     in property <bool> shown: false;
     in property <bool> reduced-motion: Motion.reduced-motion;
     callback undo();
     callback details-clicked();
+    callback reveal();
     width: 360px;
     height: root.fix == "" && root.details == "" ? 72px : 92px;
     visible: root.shown;
@@ -901,7 +915,14 @@ export component Toast inherits Rectangle {
         clicked => { root.details-clicked(); }
     }
 
-    if root.details == "" && root.can-undo : Pill {
+    if root.details == "" && root.can-reveal : Pill {
+        x: root.width - 92px;
+        y: 24px;
+        label: "Reveal";
+        clicked => { root.reveal(); }
+    }
+
+    if root.details == "" && !root.can-reveal && root.can-undo : Pill {
         x: root.width - 92px;
         y: 14px;
         label: "Undo";

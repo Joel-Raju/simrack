@@ -3,6 +3,7 @@
 mod selector;
 
 use std::io::{IsTerminal, Write};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -11,6 +12,7 @@ use async_trait::async_trait;
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 use simrack_core::env::{self, EnvCheck, EnvCommand, EnvInputs, EnvOutput, EnvRunner};
+use simrack_core::screenshot;
 use simrack_core::{
     BootOptions, Command, Device, DeviceId, DeviceProvider, DeviceState, Dispatcher, Event,
     SimError, Store,
@@ -101,6 +103,20 @@ enum Commands {
         /// Skip the confirmation prompt.
         #[arg(long)]
         yes: bool,
+    },
+
+    /// Take a screenshot of a booted device.
+    Screenshot {
+        /// Device id, UDID/AVD name, exact name, or unique prefix.
+        device: String,
+
+        /// Output path (defaults to ~/Pictures/SimRack/...).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+
+        /// Copy the screenshot to the clipboard.
+        #[arg(long)]
+        clipboard: bool,
     },
 }
 
@@ -248,7 +264,86 @@ async fn run(cli: Cli) -> Result<(), Failure> {
             dispatch(&providers, Command::Delete { id: id.clone() }).await?;
             print_success(&cli, "delete", "Deleted", &id)
         }
+
+        Commands::Screenshot {
+            device,
+            out,
+            clipboard,
+        } => {
+            let id = resolve(devices, device)?;
+            let target = find_device(devices, &id)?;
+            let path = match out {
+                Some(path) => path.clone(),
+                None => screenshot::output_path(
+                    &screenshot_directory()?,
+                    &target.name,
+                    screenshot::now(),
+                ),
+            };
+            if let Some(parent) = path.parent() {
+                if !parent.as_os_str().is_empty() {
+                    std::fs::create_dir_all(parent).map_err(|error| {
+                        Failure::error(format!("could not create screenshot directory: {error}"))
+                    })?;
+                }
+            }
+
+            dispatch(
+                &providers,
+                Command::Screenshot {
+                    id: id.clone(),
+                    out: path.clone(),
+                },
+            )
+            .await?;
+
+            if *clipboard {
+                copy_image(&path)?;
+            }
+
+            if cli.json {
+                let row = ScreenshotJson {
+                    ok: true,
+                    id: id.to_string(),
+                    path: path.display().to_string(),
+                };
+                println!(
+                    "{}",
+                    serde_json::to_string(&row).map_err(|error| Failure::error(format!(
+                        "could not encode JSON: {error}"
+                    )))?
+                );
+            } else if !cli.quiet {
+                println!("{}", path.display());
+            }
+            Ok(())
+        }
     }
+}
+
+fn screenshot_directory() -> Result<PathBuf, Failure> {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| Failure::error("HOME is not set".to_string()))?;
+    Ok(screenshot::default_directory(&home))
+}
+
+fn copy_image(path: &Path) -> Result<(), Failure> {
+    let image = image::open(path)
+        .map_err(|error| Failure::error(format!("could not open the screenshot: {error}")))?
+        .to_rgba8();
+    let (width, height) = image.dimensions();
+    let data = arboard::ImageData {
+        width: width as usize,
+        height: height as usize,
+        bytes: std::borrow::Cow::Owned(image.into_raw()),
+    };
+    let mut clipboard = arboard::Clipboard::new()
+        .map_err(|error| Failure::error(format!("could not open the clipboard: {error}")))?;
+    clipboard
+        .set_image(data)
+        .map_err(|error| Failure::error(format!("could not copy the screenshot: {error}")))?;
+    Ok(())
 }
 
 struct RealEnvRunner;
@@ -422,6 +517,13 @@ struct DeviceJson<'a> {
     state: &'static str,
     pinned: bool,
     disk_bytes: Option<u64>,
+}
+
+#[derive(Serialize)]
+struct ScreenshotJson {
+    ok: bool,
+    id: String,
+    path: String,
 }
 
 #[derive(Serialize)]

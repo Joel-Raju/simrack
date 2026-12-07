@@ -150,6 +150,31 @@ fn boot_wait_reports_a_booted_device() {
 }
 
 #[test]
+fn screenshot_writes_a_png() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let path = temp.path().join("shot.png");
+    let output =
+        stdout(simrack().args(["screenshot", "iPhone 17 Pro", "-o", path.to_str().unwrap()]));
+
+    assert!(output.contains(&path.display().to_string()));
+    let bytes = std::fs::read(&path).unwrap();
+    assert!(bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
+}
+
+#[test]
+fn screenshot_rejects_a_shutdown_device() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let path = temp.path().join("shot.png");
+    let output = simrack()
+        .args(["screenshot", "Pixel 9a", "-o", path.to_str().unwrap()])
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(!path.exists());
+}
+
+#[test]
 fn lifecycle_json_is_machine_readable() {
     let output = stdout(simrack().args(["boot", "Pixel_9a", "--json"]));
     let value: Value = serde_json::from_str(&output).expect("valid JSON");

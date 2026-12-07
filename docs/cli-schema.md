@@ -41,6 +41,9 @@ flag and write a single object:
 
 `action` is one of `boot`, `shutdown`, `restart`, `wipe`, `delete`.
 
+`simrack screenshot <device>` writes the PNG path. With `--json` it writes
+`{ "ok": true, "id": "...", "path": "..." }`.
+
 ## `doctor --json`
 
 `simrack doctor --json` writes an array of environment checks:

@@ -218,8 +218,31 @@ impl DeviceProvider for IosProvider {
         Ok(())
     }
 
-    async fn screenshot(&self, _id: &DeviceId, _out: &Path) -> Result<(), SimError> {
-        Err(SimError::Unsupported(Capability::Screenshot))
+    async fn screenshot(&self, id: &DeviceId, out: &Path) -> Result<(), SimError> {
+        ensure_ios(id)?;
+        let devices = self.listed_devices().await?;
+        let raw = devices
+            .devices
+            .values()
+            .flatten()
+            .find(|device| device.udid == id.value())
+            .ok_or_else(|| SimError::State(format!("device not found: {id}")))?;
+        if parse_state(&raw.state) != DeviceState::Booted {
+            return Err(SimError::State(
+                "boot the simulator before taking a screenshot".to_string(),
+            ));
+        }
+
+        let out = out
+            .to_str()
+            .ok_or_else(|| SimError::InvalidInput("screenshot path is not UTF-8".to_string()))?;
+        let output = self
+            .execute(simctl(&["io", id.value(), "screenshot", out]))
+            .await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(())
     }
 
     async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError> {
@@ -765,5 +788,51 @@ mod tests {
         assert!(device_types
             .iter()
             .any(|device_type| device_type.name == "iPhone 17 Pro"));
+    }
+
+    #[tokio::test]
+    async fn screenshot_uses_the_booted_udid_and_output_path() {
+        let fake = FakeRunner::new();
+        fake.script(
+            command("devices"),
+            FakeResponse::ok(devices_with_state("Booted")),
+        );
+        fake.script(
+            simctl(&["io", IOS_UDID, "screenshot", "/tmp/shot.png"]),
+            FakeResponse::ok(""),
+        );
+
+        provider(fake.clone())
+            .screenshot(&ios_id(), Path::new("/tmp/shot.png"))
+            .await
+            .unwrap();
+
+        assert_eq!(
+            fake.calls(),
+            vec![
+                call("xcrun", &["simctl", "list", "-j", "devices"]),
+                call(
+                    "xcrun",
+                    &["simctl", "io", IOS_UDID, "screenshot", "/tmp/shot.png"]
+                )
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn screenshot_rejects_a_shutdown_device_before_running_simctl_io() {
+        let fake = FakeRunner::new();
+        fake.script(
+            command("devices"),
+            FakeResponse::ok(devices_with_state("Shutdown")),
+        );
+
+        let error = provider(fake.clone())
+            .screenshot(&ios_id(), Path::new("/tmp/shot.png"))
+            .await
+            .unwrap_err();
+
+        assert!(matches!(error, SimError::State(_)));
+        assert_eq!(fake.calls().len(), 1);
     }
 }

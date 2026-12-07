@@ -10,6 +10,7 @@ publish = false
 async-trait = "0.1"
 notify = "9"
 thiserror = "2"
+time = { version = "0.3", features = ["macros"] }
 tokio = { version = "1", features = ["sync", "rt", "macros", "time"] }
 
 [dev-dependencies]

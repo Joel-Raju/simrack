@@ -5,14 +5,17 @@ mod config;
 mod logging;
 
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use simrack_core::screenshot;
 use simrack_core::{
-    Device, DeviceProvider, Dispatcher, Handle as RefreshHandle, RefreshEngine, SimError, Store,
+    Command, Device, DeviceProvider, DeviceState, Dispatcher, Handle as RefreshHandle,
+    RefreshEngine, SimError, Store,
 };
-use simrack_proc::RealRunner;
+use simrack_proc::{RealRunner, ToolCommand, ToolRunner};
 use simrack_ui::console::{console_capabilities, ConsoleModel};
 use simrack_ui::palette::PaletteModel;
 use simrack_ui::sidebar::{SidebarFilter, SidebarModel};
@@ -30,6 +33,7 @@ thread_local! {
     static PALETTE: Rc<RefCell<PaletteModel>> = Rc::new(RefCell::new(PaletteModel::new()));
     static ACTIONS: RefCell<Option<ActionController>> = const { RefCell::new(None) };
     static REFRESH: RefCell<Option<RefreshHandle>> = const { RefCell::new(None) };
+    static LAST_SCREENSHOT: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -195,6 +199,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     });
 
+    let reveal_handle = handle.clone();
+    ui.on_toast_reveal(move || {
+        let path = LAST_SCREENSHOT.with(|slot| slot.borrow().clone());
+        if let Some(path) = path {
+            let handle = reveal_handle.clone();
+            handle.spawn(async move {
+                let _ = RealRunner
+                    .run(ToolCommand::new("open").arg("-R").arg(path))
+                    .await;
+            });
+        }
+    });
+
     let weak = ui.as_weak();
     ui.on_toast_details_open(move || {
         if let Some(ui) = weak.upgrade() {
@@ -248,11 +265,19 @@ fn handle_action(ui: &MainWindow, action: &str, handle: &Handle) {
         return;
     };
 
+    tracing::info!(action, id = %device.id, state = ?device.state, "console action");
+
     if ACTIONS.with(|slot| {
         slot.borrow()
             .as_ref()
             .is_some_and(|controller| controller.is_busy(&device.id))
     }) {
+        tracing::warn!("console action ignored: device already busy");
+        return;
+    }
+
+    if action == "screenshot" {
+        execute_screenshot(ui, device, handle);
         return;
     }
 
@@ -359,6 +384,7 @@ fn execute_action(ui: &MainWindow, device: Device, action: &str, handle: &Handle
                 match result {
                     Ok(()) => show_toast(&ui, format!("{} {}", past_tense(&action), name), "", ""),
                     Err(error) => {
+                        tracing::warn!(%error, "screenshot failed");
                         let details = match &error {
                             SimError::NonZeroExit { stderr, .. } => stderr.clone(),
                             _ => error.to_string(),
@@ -380,7 +406,145 @@ fn show_toast(ui: &MainWindow, message: String, fix: &str, details: &str) {
     ui.set_toast_message(message.into());
     ui.set_toast_fix(fix.into());
     ui.set_toast_details(details.into());
+    ui.set_toast_can_reveal(false);
     ui.set_toast_visible(true);
+}
+
+fn execute_screenshot(ui: &MainWindow, device: Device, handle: &Handle) {
+    tracing::info!(id = %device.id, "starting screenshot");
+    if device.state != DeviceState::Booted {
+        show_toast(
+            ui,
+            "Boot the device before taking a screenshot".to_string(),
+            "",
+            "",
+        );
+        return;
+    }
+
+    let path = match screenshot_path(&device.name) {
+        Ok(path) => path,
+        Err(error) => {
+            tracing::warn!(%error, "screenshot path failed");
+            show_toast(ui, error, "", "");
+            return;
+        }
+    };
+    tracing::info!(path = %path.display(), "screenshot path ready");
+    let id = device.id.clone();
+    let dispatcher = ACTIONS.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let controller = slot.as_mut()?;
+        controller
+            .try_start(&id)
+            .then(|| controller.dispatcher().clone())
+    });
+    let Some(dispatcher) = dispatcher else {
+        return;
+    };
+
+    CONSOLE.with(|console| console.borrow_mut().set_busy(Some("screenshot")));
+    let weak = ui.as_weak();
+    let task_path = path.clone();
+    let reveal_path = path.clone();
+
+    handle.spawn(async move {
+        let events = dispatcher
+            .dispatch(Command::Screenshot {
+                id: id.clone(),
+                out: task_path.clone(),
+            })
+            .await;
+        let result = match events.into_iter().last() {
+            Some(simrack_core::Event::Succeeded { .. }) => Ok(()),
+            Some(simrack_core::Event::Failed { error, .. }) => Err(error),
+            _ => Err(SimError::State(
+                "the provider returned no command result".to_string(),
+            )),
+        };
+
+        let clipboard_error = if result.is_ok() {
+            tokio::task::spawn_blocking({
+                let path = task_path.clone();
+                move || copy_image(&path)
+            })
+            .await
+            .ok()
+            .and_then(Result::err)
+        } else {
+            None
+        };
+
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                ACTIONS.with(|slot| {
+                    if let Some(controller) = slot.borrow_mut().as_mut() {
+                        controller.finish(&id);
+                    }
+                });
+                CONSOLE.with(|console| console.borrow_mut().set_busy(None));
+
+                match result {
+                    Ok(()) => {
+                        tracing::info!(path = %reveal_path.display(), "screenshot succeeded");
+                        LAST_SCREENSHOT.with(|slot| *slot.borrow_mut() = Some(reveal_path));
+                        show_toast(
+                            &ui,
+                            "Screenshot saved".to_string(),
+                            clipboard_error.as_deref().unwrap_or(""),
+                            "",
+                        );
+                        ui.set_toast_can_reveal(true);
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, "screenshot failed");
+                        let details = match &error {
+                            SimError::NonZeroExit { stderr, .. } => stderr.clone(),
+                            _ => error.to_string(),
+                        };
+                        show_toast(
+                            &ui,
+                            error.user_message(),
+                            &error.fix_hint().unwrap_or_default(),
+                            &details,
+                        );
+                    }
+                }
+            }
+        });
+    });
+}
+
+fn screenshot_path(device_name: &str) -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| "HOME is not set".to_string())?;
+    let directory = screenshot::default_directory(&home);
+    std::fs::create_dir_all(&directory)
+        .map_err(|error| format!("could not create screenshot directory: {error}"))?;
+    Ok(screenshot::output_path(
+        &directory,
+        device_name,
+        screenshot::now(),
+    ))
+}
+
+fn copy_image(path: &std::path::Path) -> Result<(), String> {
+    let image = image::open(path)
+        .map_err(|error| format!("could not open the screenshot: {error}"))?
+        .to_rgba8();
+    let (width, height) = image.dimensions();
+    let data = arboard::ImageData {
+        width: width as usize,
+        height: height as usize,
+        bytes: std::borrow::Cow::Owned(image.into_raw()),
+    };
+    let mut clipboard = arboard::Clipboard::new()
+        .map_err(|error| format!("could not open the clipboard: {error}"))?;
+    clipboard
+        .set_image(data)
+        .map_err(|error| format!("could not copy the screenshot: {error}"))?;
+    Ok(())
 }
 
 fn past_tense(action: &str) -> &'static str {

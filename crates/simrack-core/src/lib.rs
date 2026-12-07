@@ -8,6 +8,7 @@ mod domain;
 mod error;
 mod provider;
 mod refresh;
+pub mod screenshot;
 mod store;
 
 pub use disk::DiskUsage;

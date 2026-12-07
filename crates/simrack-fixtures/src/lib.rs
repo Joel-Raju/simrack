@@ -14,6 +14,7 @@ use simrack_core::{
 use simrack_core::env::{CheckStatus, EnvCheck};
 
 const FIXTURE: &str = include_str!("../fixtures/devices.json");
+const PNG_1X1: &[u8] = include_bytes!("../fixtures/1x1.png");
 
 #[derive(Debug, Deserialize)]
 struct FixtureDevice {
@@ -197,8 +198,25 @@ impl DeviceProvider for FakeProvider {
         Ok(())
     }
 
-    async fn screenshot(&self, _id: &DeviceId, _out: &Path) -> Result<(), SimError> {
-        Err(SimError::Unsupported(Capability::Screenshot))
+    async fn screenshot(&self, id: &DeviceId, out: &Path) -> Result<(), SimError> {
+        {
+            let devices = self
+                .devices
+                .lock()
+                .map_err(|_| SimError::State("fake provider lock poisoned".to_string()))?;
+            let device = devices
+                .iter()
+                .find(|device| &device.id == id)
+                .ok_or_else(|| SimError::State(format!("device not found: {id}")))?;
+            if device.state != DeviceState::Booted {
+                return Err(SimError::State(
+                    "boot the device before taking a screenshot".to_string(),
+                ));
+            }
+        }
+
+        std::fs::write(out, PNG_1X1)?;
+        Ok(())
     }
 
     async fn create(&self, _options: &CreateOptions) -> Result<DeviceId, SimError> {

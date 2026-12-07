@@ -19,6 +19,7 @@ use crate::AndroidSdk;
 const BOOT_TIMEOUT: Duration = Duration::from_secs(120);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(30);
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
+const PNG_MAGIC: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 #[derive(Clone)]
 pub struct AndroidProvider {
@@ -375,8 +376,27 @@ impl DeviceProvider for AndroidProvider {
         Ok(())
     }
 
-    async fn screenshot(&self, _id: &DeviceId, _out: &Path) -> Result<(), SimError> {
-        Err(SimError::Unsupported(Capability::Screenshot))
+    async fn screenshot(&self, id: &DeviceId, out: &Path) -> Result<(), SimError> {
+        ensure_android(id)?;
+        let adb = self.sdk.require_adb()?;
+        let serial = self.find_running(id.value()).await?.ok_or_else(|| {
+            SimError::State("boot the emulator before taking a screenshot".to_string())
+        })?;
+
+        let output = self
+            .run(adb, &["-s", serial.as_str(), "exec-out", "screencap", "-p"])
+            .await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        if !output.stdout.starts_with(PNG_MAGIC) {
+            return Err(SimError::Parse(
+                "adb screencap did not return a PNG".to_string(),
+            ));
+        }
+
+        std::fs::write(out, output.stdout)?;
+        Ok(())
     }
 
     async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError> {
@@ -494,6 +514,7 @@ mod tests {
     use tempfile::TempDir;
 
     const M008_CONFIG: &str = include_str!("../tests/fixtures/android/config-before.ini");
+    const PNG_1X1: &[u8] = include_bytes!("../tests/fixtures/screenshot.png");
     const EMULATOR: &str = "/fake/emulator";
     const ADB: &str = "/fake/adb";
     const AVDMANAGER: &str = "/fake/avdmanager";
@@ -1173,6 +1194,83 @@ mod tests {
         ));
 
         assert!(fake.calls().is_empty());
+    }
+
+    #[tokio::test]
+    async fn screenshot_uses_adb_exec_out_and_writes_png() {
+        let temp = TempDir::new().unwrap();
+        let out = temp.path().join("shot.png");
+        let fake = FakeRunner::new();
+        script_list(
+            &fake,
+            "Pixel_9a\n",
+            "List of devices attached\nemulator-5554\tdevice\n\n",
+        );
+        script_avd_name(&fake, "emulator-5554", "Pixel_9a");
+        fake.script(
+            ToolCommand::new(ADB).args(["-s", "emulator-5554", "exec-out", "screencap", "-p"]),
+            FakeResponse::ok(PNG_1X1.to_vec()),
+        );
+
+        provider(fake.clone(), &temp)
+            .screenshot(&android_id(), &out)
+            .await
+            .unwrap();
+
+        assert_eq!(std::fs::read(&out).unwrap(), PNG_1X1);
+        assert_eq!(
+            fake.calls().last(),
+            Some(&(
+                PathBuf::from(ADB),
+                vec![
+                    OsString::from("-s"),
+                    OsString::from("emulator-5554"),
+                    OsString::from("exec-out"),
+                    OsString::from("screencap"),
+                    OsString::from("-p")
+                ]
+            ))
+        );
+    }
+
+    #[tokio::test]
+    async fn screenshot_rejects_a_shutdown_emulator() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        script_list(&fake, "Pixel_9a\n", "List of devices attached\n\n");
+
+        let error = provider(fake.clone(), &temp)
+            .screenshot(&android_id(), &temp.path().join("shot.png"))
+            .await
+            .unwrap_err();
+
+        assert!(matches!(error, SimError::State(_)));
+        assert_eq!(fake.calls().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn screenshot_rejects_non_png_bytes() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        script_list(
+            &fake,
+            "Pixel_9a\n",
+            "List of devices attached\nemulator-5554\tdevice\n\n",
+        );
+        script_avd_name(&fake, "emulator-5554", "Pixel_9a");
+        fake.script(
+            ToolCommand::new(ADB).args(["-s", "emulator-5554", "exec-out", "screencap", "-p"]),
+            FakeResponse::ok("not a png"),
+        );
+
+        let out = temp.path().join("shot.png");
+        let error = provider(fake, &temp)
+            .screenshot(&android_id(), &out)
+            .await
+            .unwrap_err();
+
+        assert!(matches!(error, SimError::Parse(_)));
+        assert!(!out.exists());
     }
 
     #[ignore = "boots and kills a real emulator; run with just it-android"]

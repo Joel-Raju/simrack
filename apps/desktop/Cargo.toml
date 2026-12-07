@@ -17,6 +17,8 @@ simrack-android = { path = "../../crates/simrack-android" }
 simrack-proc = { path = "../../crates/simrack-proc" }
 simrack-fixtures = { path = "../../crates/simrack-fixtures" }
 simrack-ui = { path = "../../crates/simrack-ui" }
+arboard = "3"
+image = { version = "0.25", default-features = false, features = ["png"] }
 slint = { version = "=1.18.1", default-features = false, features = [
     "std",
     "backend-winit",
