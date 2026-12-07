@@ -1,0 +1,33 @@
+{
+  "devices": {
+    "com.apple.CoreSimulator.SimRuntime.iOS-26-2": [
+      {
+        "udid": "11111111-2222-3333-4444-555555555555",
+        "name": "Hidden iPhone",
+        "state": "Booted",
+        "isAvailable": false,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro",
+        "lastUsedAt": "2026-12-01T10:00:00Z",
+        "mystery": { "unknown": true }
+      },
+      {
+        "udid": "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE",
+        "name": "Visible iPhone",
+        "state": "Booting",
+        "isAvailable": true,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro",
+        "lastBootedAt": "2026-12-02T11:00:00Z",
+        "extraField": 42
+      }
+    ],
+    "com.apple.CoreSimulator.SimRuntime.watchOS-11-2": [
+      {
+        "udid": "99999999-8888-7777-6666-555555555555",
+        "name": "Watch",
+        "state": "Booted",
+        "isAvailable": true,
+        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-10-42mm"
+      }
+    ]
+  }
+}
