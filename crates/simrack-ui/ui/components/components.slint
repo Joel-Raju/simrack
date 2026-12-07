@@ -931,7 +931,19 @@ export component Dialog inherits Rectangle {
         radius: Theme.radius-card;
     }
 
-    VerticalLayout {
+    dialog_fs := FocusScope {
+        width: 100%;
+        height: 100%;
+
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.cancelled();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
         padding: Theme.space-22;
         spacing: Theme.space-16;
 
@@ -973,6 +985,7 @@ export component Dialog inherits Rectangle {
                 reduced-motion: root.reduced-motion;
                 clicked => { root.confirmed(); }
             }
+        }
         }
     }
 

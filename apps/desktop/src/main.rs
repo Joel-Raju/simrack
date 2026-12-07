@@ -9,7 +9,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use simrack_core::{Device, DeviceProvider, Dispatcher, RefreshEngine, SimError, Store};
+use simrack_core::{
+    Device, DeviceProvider, Dispatcher, Handle as RefreshHandle, RefreshEngine, SimError, Store,
+};
 use simrack_proc::RealRunner;
 use simrack_ui::console::{console_capabilities, ConsoleModel};
 use simrack_ui::palette::PaletteModel;
@@ -27,6 +29,7 @@ thread_local! {
     static CONSOLE: Rc<RefCell<ConsoleModel>> = Rc::new(RefCell::new(ConsoleModel::new()));
     static PALETTE: Rc<RefCell<PaletteModel>> = Rc::new(RefCell::new(PaletteModel::new()));
     static ACTIONS: RefCell<Option<ActionController>> = const { RefCell::new(None) };
+    static REFRESH: RefCell<Option<RefreshHandle>> = const { RefCell::new(None) };
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -72,6 +75,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let store = Store::new(Vec::new());
     let updates = store.subscribe();
     let refresh = runtime.block_on(async { RefreshEngine::new(store, providers.all()).start() });
+    REFRESH.with(|slot| *slot.borrow_mut() = Some(refresh));
     let handle = runtime.handle().clone();
 
     let ui = MainWindow::new()?;
@@ -94,14 +98,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let weak = ui.as_weak();
     ui.on_device_selected(move |id| {
         SIDEBAR.with(|model| model.borrow_mut().select(&id));
-        let selected = SIDEBAR.with(|model| model.borrow().selected_device());
-        PALETTE.with(|palette| {
-            palette
-                .borrow_mut()
-                .set_selected(selected.as_ref().map(|device| &device.id));
+        if let Some(ui) = weak.upgrade() {
+            apply_sidebar_selection(&ui);
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_next_device(move || {
+        SIDEBAR.with(|model| {
+            let _ = model.borrow_mut().select_next();
         });
         if let Some(ui) = weak.upgrade() {
-            refresh_console(&ui);
+            apply_sidebar_selection(&ui);
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_previous_device(move || {
+        SIDEBAR.with(|model| {
+            let _ = model.borrow_mut().select_previous();
+        });
+        if let Some(ui) = weak.upgrade() {
+            apply_sidebar_selection(&ui);
         }
     });
     ui.on_new_device(|| {
@@ -132,23 +150,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         if let Some(id) = key.strip_prefix("device:") {
             SIDEBAR.with(|model| model.borrow_mut().select(id));
-            let selected = SIDEBAR.with(|model| model.borrow().selected_device());
-            PALETTE.with(|palette| {
-                palette
-                    .borrow_mut()
-                    .set_selected(selected.as_ref().map(|device| &device.id));
-            });
             if let Some(ui) = weak.upgrade() {
-                ui.set_selected_id(
-                    selected
-                        .as_ref()
-                        .map(|device| device.id.to_string())
-                        .unwrap_or_default()
-                        .into(),
-                );
+                apply_sidebar_selection(&ui);
                 ui.set_palette_query("".into());
                 ui.set_palette_index(0);
-                refresh_console(&ui);
             }
         } else if let Some(action) = key.strip_prefix("action:") {
             if let Some(ui) = weak.upgrade() {
@@ -203,7 +208,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     ui.run()?;
 
-    runtime.block_on(refresh.stop());
+    if let Some(refresh) = REFRESH.with(|slot| slot.borrow_mut().take()) {
+        runtime.block_on(refresh.stop());
+    }
     runtime.shutdown_timeout(Duration::from_secs(1));
     Ok(())
 }
@@ -343,6 +350,11 @@ fn execute_action(ui: &MainWindow, device: Device, action: &str, handle: &Handle
                     }
                 });
                 CONSOLE.with(|console| console.borrow_mut().set_busy(None));
+                REFRESH.with(|slot| {
+                    if let Some(refresh) = slot.borrow().as_ref() {
+                        refresh.request_refresh();
+                    }
+                });
 
                 match result {
                     Ok(()) => show_toast(&ui, format!("{} {}", past_tense(&action), name), "", ""),
@@ -457,6 +469,23 @@ fn update_ui(ui: &MainWindow, devices: &[Device]) {
         palette.set_devices(devices);
         palette.set_selected(selected.as_ref().map(|device| &device.id));
     });
+    refresh_console(ui);
+}
+
+fn apply_sidebar_selection(ui: &MainWindow) {
+    let selected = SIDEBAR.with(|model| model.borrow().selected_device());
+    PALETTE.with(|palette| {
+        palette
+            .borrow_mut()
+            .set_selected(selected.as_ref().map(|device| &device.id));
+    });
+    ui.set_selected_id(
+        selected
+            .as_ref()
+            .map(|device| device.id.to_string())
+            .unwrap_or_default()
+            .into(),
+    );
     refresh_console(ui);
 }
 

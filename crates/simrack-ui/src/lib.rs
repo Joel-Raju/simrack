@@ -8,6 +8,7 @@ mod ui {
 pub mod console;
 pub mod motion;
 pub mod palette;
+pub mod shortcuts;
 pub mod sidebar;
 
 pub use ui::*;

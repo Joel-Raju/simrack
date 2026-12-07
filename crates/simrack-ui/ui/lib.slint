@@ -29,11 +29,13 @@ export component SidebarProbe inherits Window {
 
 export component DialogProbe inherits Window {
     out property <bool> cancel-focused: dialog.cancel-focused;
+    out property <int> cancelled-count: 0;
 
     dialog := Dialog {
         open: true;
         title: "Delete iPhone 17 Pro?";
         message: "This removes the device and its data.";
+        cancelled => { root.cancelled-count += 1; }
     }
 }
 
@@ -79,6 +81,39 @@ export component PaletteProbe inherits Window {
             root.open = false;
         }
         closed => { root.open = false; }
+    }
+}
+
+export component ShortcutFocusProbe inherits Window {
+    out property <int> focused-index: search.has-focus ? 0 : (pill.has-focus ? 1 : (card.has-focus ? 2 : (key.has-focus ? 3 : -1)));
+
+    public function focus-search() {
+        search.focus();
+    }
+
+    VerticalLayout {
+        search := TextInput {
+            width: 300px;
+            height: 44px;
+            accessible-role: text-input;
+            accessible-label: "Search";
+        }
+
+        pill := Pill {
+            label: "All";
+        }
+
+        card := DeviceCard {
+            width: 300px;
+            name: "iPhone";
+            caption: "iOS 26.2 · Booted";
+            state: "Booted";
+        }
+
+        key := Key {
+            width: 200px;
+            label: "Boot";
+        }
     }
 }
 
@@ -150,5 +185,61 @@ export component DeviceCardProbe inherits Window {
         caption: "iOS 26.2 · Booted";
         state: "Booted";
         clicked => { root.clicks += 1; }
+    }
+}
+
+
+export component ShortcutProbe inherits Window {
+    out property <int> palette-count: 0;
+
+    public function focus-input() {
+        input.focus();
+    }
+
+    public function focus-scope() {
+        fs.focus();
+    }
+
+    fs := FocusScope {
+        width: 100%;
+        height: 100%;
+
+        KeyBinding {
+            keys: @keys(Control + K);
+            activated => { root.palette-count += 1; }
+        }
+
+        input := TextInput {
+            width: 200px;
+            height: 44px;
+            accessible-role: text-input;
+            accessible-label: "Focus target";
+        }
+    }
+}
+
+export component ShortcutProbeForward inherits Window {
+    out property <int> palette-count: 0;
+    forward-focus: fs;
+
+    public function focus-input() {
+        input.focus();
+    }
+
+    fs := FocusScope {
+        width: 100%;
+        height: 100%;
+
+        KeyBinding {
+            keys: @keys(Control + K);
+            activated => { root.palette-count += 1; }
+        }
+
+        input := TextInput {
+            width: 200px;
+            height: 44px;
+            accessible-role: text-input;
+            accessible-label: "Focus target";
+        }
     }
 }

@@ -128,6 +128,35 @@ impl SidebarModel {
             .map(|device| device.id.clone());
     }
 
+    pub fn select_next(&mut self) -> Option<String> {
+        self.step_selection(1)
+    }
+
+    pub fn select_previous(&mut self) -> Option<String> {
+        self.step_selection(-1)
+    }
+
+    fn step_selection(&mut self, delta: isize) -> Option<String> {
+        let ids: Vec<String> = self.rows.iter().map(|row| row.id.to_string()).collect();
+        if ids.is_empty() {
+            return None;
+        }
+
+        let current = self.selected.as_ref().and_then(|selected| {
+            let selected = selected.to_string();
+            ids.iter().position(|id| id == &selected)
+        });
+        let index = match (current, delta) {
+            (Some(current), 1) => (current + 1) % ids.len(),
+            (Some(current), _) => (current + ids.len() - 1) % ids.len(),
+            (None, 1) => 0,
+            (None, _) => ids.len() - 1,
+        };
+
+        self.select(&ids[index]);
+        self.selected_id()
+    }
+
     fn rebuild(&mut self) {
         let pattern = if self.query.trim().is_empty() {
             None
@@ -364,6 +393,32 @@ mod tests {
 
         model.set_query("no such device");
         assert!(model.rows().is_empty());
+    }
+
+    #[test]
+    fn sidebar_next_and_previous_device_wrap() {
+        let mut model = SidebarModel::new();
+        let a = device(
+            "Pixel 9a",
+            Platform::Android,
+            DeviceState::ShutDown,
+            "Android 16",
+            false,
+        );
+        let b = device(
+            "Pixel 8",
+            Platform::Android,
+            DeviceState::ShutDown,
+            "Android 15",
+            false,
+        );
+        model.set_devices(&[a, b]);
+
+        assert_eq!(model.selected_id(), None);
+        assert_eq!(model.select_next().as_deref(), Some("android:Pixel_8"));
+        assert_eq!(model.select_next().as_deref(), Some("android:Pixel_9a"));
+        assert_eq!(model.select_next().as_deref(), Some("android:Pixel_8"));
+        assert_eq!(model.select_previous().as_deref(), Some("android:Pixel_9a"));
     }
 
     #[test]

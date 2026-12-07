@@ -14,6 +14,7 @@ export component MainWindow inherits Window {
     min-width: 960px;
     min-height: 600px;
     background: Theme.canvas;
+    forward-focus: shortcuts;
 
     // The Rust side sets this once from the config + OS appearance.
     in-out property <bool> dark <=> Theme.dark;
@@ -62,24 +63,98 @@ export component MainWindow inherits Window {
     callback palette-query-changed(string);
     callback palette-item-chosen(string);
     callback palette-closed();
+    callback next-device();
+    callback previous-device();
 
-    FocusScope {
+    out property <bool> globals-enabled: !root.palette-open && !sidebar.search-focused;
+
+    shortcuts := FocusScope {
         width: 100%;
         height: 100%;
 
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                if (root.dialog-open) {
+                    root.dialog-open = false;
+                    root.dialog-cancelled();
+                    return accept;
+                }
+                if (root.details-open) {
+                    root.details-open = false;
+                    return accept;
+                }
+            }
+            reject
+        }
+
         KeyBinding {
-            keys: @keys(Meta + K);
+            keys: @keys(Control + K);
+            enabled: !root.palette-open;
             activated => {
                 root.palette-open = true;
                 root.palette-opened();
             }
         }
 
+        KeyBinding {
+            keys: @keys(Control + N);
+            enabled: root.globals-enabled;
+            activated => { root.new-device(); }
+        }
+
+        KeyBinding {
+            keys: @keys(Control + S);
+            enabled: root.globals-enabled;
+            activated => { root.console-action("screenshot"); }
+        }
+
+        KeyBinding {
+            keys: @keys(Control + R);
+            enabled: root.globals-enabled;
+            activated => { root.console-action("record"); }
+        }
+
+        KeyBinding {
+            keys: @keys(Control + LeftArrow);
+            enabled: root.globals-enabled;
+            activated => { root.console-action("rotate"); }
+        }
+
+        KeyBinding {
+            keys: @keys(Control + RightArrow);
+            enabled: root.globals-enabled;
+            activated => { root.console-action("rotate"); }
+        }
+
+        KeyBinding {
+            keys: @keys(Control + Shift + R);
+            enabled: root.globals-enabled;
+            activated => { root.console-action("restart"); }
+        }
+
+        KeyBinding {
+            keys: @keys(Control + Backspace);
+            enabled: root.globals-enabled;
+            activated => { root.console-action("delete"); }
+        }
+
+        KeyBinding {
+            keys: @keys(Control + "]");
+            enabled: root.globals-enabled;
+            activated => { root.next-device(); }
+        }
+
+        KeyBinding {
+            keys: @keys(Control + "[");
+            enabled: root.globals-enabled;
+            activated => { root.previous-device(); }
+        }
+
         HorizontalLayout {
         padding: Theme.space-28;
         spacing: Theme.space-28;
 
-        Sidebar {
+        sidebar := Sidebar {
             devices: root.device-rows;
             total-count: root.device-count;
             selected-id: root.selected-id;
@@ -98,6 +173,7 @@ export component MainWindow inherits Window {
                 root.filter-changed(value);
             }
             new-device => { root.new-device(); }
+            search-dismissed => { shortcuts.focus(); }
         }
 
         if root.selected-id == "" : Rectangle {
@@ -164,10 +240,12 @@ export component MainWindow inherits Window {
         y: (root.height - self.height) / 2;
         confirmed => {
             root.dialog-open = false;
+            shortcuts.focus();
             root.dialog-confirmed();
         }
         cancelled => {
             root.dialog-open = false;
+            shortcuts.focus();
             root.dialog-cancelled();
         }
     }
@@ -181,8 +259,14 @@ export component MainWindow inherits Window {
             destructive: false;
             x: (root.width - self.width) / 2;
             y: (root.height - self.height) / 2;
-            confirmed => { root.details-open = false; }
-            cancelled => { root.details-open = false; }
+            confirmed => {
+                root.details-open = false;
+                shortcuts.focus();
+            }
+            cancelled => {
+                root.details-open = false;
+                shortcuts.focus();
+            }
         }
 
         Palette {
@@ -204,6 +288,7 @@ export component MainWindow inherits Window {
             }
             closed => {
                 root.palette-open = false;
+                shortcuts.focus();
                 root.palette-closed();
             }
         }

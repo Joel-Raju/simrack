@@ -5,7 +5,9 @@ import { ScrollView } from "std-widgets.slint";
 
 component SearchField inherits Rectangle {
     in-out property <string> text: "";
+    out property <bool> focused: input.has-focus;
     callback edited(string);
+    callback dismissed();
     height: 44px;
     background: transparent;
 
@@ -24,8 +26,19 @@ component SearchField inherits Rectangle {
         color: Theme.text;
         font-family: Theme.font-ui;
         font-size: Theme.type-body;
+        vertical-alignment: center;
         single-line: true;
         edited => { root.edited(root.text); }
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.text = "";
+                root.edited("");
+                input.clear-focus();
+                root.dismissed();
+                return accept;
+            }
+            reject
+        }
         accessible-role: text-input;
         accessible-label: "Search devices";
         accessible-placeholder-text: "Search devices   ⌘K";
@@ -67,6 +80,8 @@ export component Sidebar inherits Rectangle {
     callback filter-changed(int);
     callback device-selected(string);
     callback new-device();
+    callback search-dismissed();
+    out property <bool> search-focused: search.focused;
 
     width: 330px;
     background: transparent;
@@ -91,12 +106,13 @@ export component Sidebar inherits Rectangle {
             letter-spacing: 1px;
         }
 
-        SearchField {
+        search := SearchField {
             text: root.query;
             edited(value) => {
                 root.query = value;
                 root.query-changed(value);
             }
+            dismissed => { root.search-dismissed(); }
         }
 
         HorizontalLayout {
