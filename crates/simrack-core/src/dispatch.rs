@@ -129,7 +129,7 @@ impl Dispatcher {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::{CapabilitySet, Device};
+    use crate::domain::{Capability, CapabilitySet, Device};
     use async_trait::async_trait;
     use std::path::Path;
     use std::sync::Mutex;
@@ -202,6 +202,13 @@ mod tests {
         async fn screenshot(&self, id: &DeviceId, out: &Path) -> Result<(), SimError> {
             self.record(format!("screenshot:{id}:{}", out.display()));
             self.result()
+        }
+
+        async fn create(
+            &self,
+            _options: &crate::domain::CreateOptions,
+        ) -> Result<DeviceId, SimError> {
+            Err(SimError::Unsupported(Capability::Boot))
         }
     }
 

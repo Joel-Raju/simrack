@@ -3,16 +3,17 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use simrack_core::{
-    BootOptions, Capability, CapabilitySet, Device, DeviceId, DeviceProvider, DeviceState,
-    Platform, SimError,
+    BootOptions, Capability, CapabilitySet, CreateOptions, Device, DeviceId, DeviceProvider,
+    DeviceState, Platform, SimError,
 };
-use simrack_proc::{ToolCommand, ToolRunner};
+use simrack_proc::{ToolCommand, ToolOutput, ToolRunner};
+use tokio::time::sleep;
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct IosRuntime {
@@ -70,6 +71,10 @@ impl IosProvider {
             });
         }
         Ok(output)
+    }
+
+    async fn execute(&self, command: ToolCommand) -> Result<ToolOutput, SimError> {
+        self.runner.run(command).await
     }
 }
 
@@ -140,27 +145,112 @@ impl DeviceProvider for IosProvider {
     }
 
     fn capabilities(&self, _device: &Device) -> CapabilitySet {
-        CapabilitySet::new()
+        [
+            Capability::Boot,
+            Capability::Shutdown,
+            Capability::Restart,
+            Capability::Wipe,
+            Capability::Delete,
+        ]
+        .into_iter()
+        .collect()
     }
 
-    async fn boot(&self, _id: &DeviceId, _options: BootOptions) -> Result<(), SimError> {
-        Err(SimError::Unsupported(Capability::Boot))
+    async fn boot(&self, id: &DeviceId, options: BootOptions) -> Result<(), SimError> {
+        ensure_ios(id)?;
+        let output = self.execute(simctl(&["boot", id.value()])).await?;
+        if !output.success() && !is_state_error(&output, &["booted"]) {
+            return Err(nonzero(output));
+        }
+
+        if !options.headless {
+            let output = self.execute(open_device_hub(id.value())).await?;
+            if !output.success() {
+                return Err(nonzero(output));
+            }
+        }
+        Ok(())
     }
 
-    async fn shutdown(&self, _id: &DeviceId) -> Result<(), SimError> {
-        Err(SimError::Unsupported(Capability::Shutdown))
+    async fn shutdown(&self, id: &DeviceId) -> Result<(), SimError> {
+        ensure_ios(id)?;
+        let output = self.execute(simctl(&["shutdown", id.value()])).await?;
+        if !output.success() && !is_state_error(&output, &["shutdown", "shut down"]) {
+            return Err(nonzero(output));
+        }
+        Ok(())
     }
 
-    async fn wipe(&self, _id: &DeviceId) -> Result<(), SimError> {
-        Err(SimError::Unsupported(Capability::Wipe))
+    async fn restart(&self, id: &DeviceId, options: BootOptions) -> Result<(), SimError> {
+        ensure_ios(id)?;
+        self.shutdown(id).await?;
+
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            let devices = self.listed_devices().await?;
+            if raw_state(&devices, id) == Some(DeviceState::ShutDown) {
+                break;
+            }
+            if Instant::now() >= deadline {
+                return Err(SimError::Timeout);
+            }
+            sleep(Duration::from_millis(200)).await;
+        }
+
+        self.boot(id, options).await
     }
 
-    async fn delete(&self, _id: &DeviceId) -> Result<(), SimError> {
-        Err(SimError::Unsupported(Capability::Delete))
+    async fn wipe(&self, id: &DeviceId) -> Result<(), SimError> {
+        self.shutdown(id).await?;
+        let output = self.execute(simctl(&["erase", id.value()])).await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(())
+    }
+
+    async fn delete(&self, id: &DeviceId) -> Result<(), SimError> {
+        self.shutdown(id).await?;
+        let output = self.execute(simctl(&["delete", id.value()])).await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(())
     }
 
     async fn screenshot(&self, _id: &DeviceId, _out: &Path) -> Result<(), SimError> {
         Err(SimError::Unsupported(Capability::Screenshot))
+    }
+
+    async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError> {
+        if !valid_name(&options.name) {
+            return Err(SimError::InvalidInput(format!(
+                "invalid simulator name {:?}; use 1-64 letters, digits, '.', '_', ' ' or '-'",
+                options.name
+            )));
+        }
+        if options.device_type.trim().is_empty() || options.runtime.trim().is_empty() {
+            return Err(SimError::InvalidInput(
+                "device type and runtime are required".to_string(),
+            ));
+        }
+
+        let output = self
+            .execute(simctl(&[
+                "create",
+                &options.name,
+                &options.device_type,
+                &options.runtime,
+            ]))
+            .await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+
+        let udid = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        DeviceId::ios(udid).map_err(|error| {
+            SimError::Parse(format!("simctl create returned an invalid UDID: {error}"))
+        })
     }
 }
 
@@ -213,6 +303,58 @@ fn parse_timestamp(value: Option<&str>) -> Option<SystemTime> {
         return None;
     }
     Some(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds as u64))
+}
+
+fn simctl(args: &[&str]) -> ToolCommand {
+    let mut command = ToolCommand::new("xcrun").arg("simctl");
+    for arg in args {
+        command = command.arg(*arg);
+    }
+    command
+}
+
+fn open_device_hub(udid: &str) -> ToolCommand {
+    ToolCommand::new("open").args(["-a", "DeviceHub", "--args", "-CurrentDeviceUDID", udid])
+}
+
+fn nonzero(output: ToolOutput) -> SimError {
+    SimError::NonZeroExit {
+        code: output.status,
+        stderr: output.stderr_lossy(),
+    }
+}
+
+fn is_state_error(output: &ToolOutput, expected: &[&str]) -> bool {
+    if output.success() {
+        return false;
+    }
+    let stderr = output.stderr_lossy().to_ascii_lowercase();
+    expected.iter().any(|text| stderr.contains(text))
+}
+
+fn ensure_ios(id: &DeviceId) -> Result<(), SimError> {
+    if id.platform() == Platform::Ios {
+        Ok(())
+    } else {
+        Err(SimError::InvalidInput(format!("not an iOS device: {id}")))
+    }
+}
+
+fn raw_state(response: &DevicesResponse, id: &DeviceId) -> Option<DeviceState> {
+    response
+        .devices
+        .values()
+        .flatten()
+        .find(|device| device.udid == id.value())
+        .map(|device| parse_state(&device.state))
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, ' ' | '.' | '_' | '-')
+        })
 }
 
 #[derive(Debug, Deserialize)]
@@ -280,6 +422,225 @@ mod tests {
 
     fn provider(fake: FakeRunner) -> IosProvider {
         IosProvider::new(Arc::new(fake))
+    }
+
+    const IOS_UDID: &str = "123E4567-E89B-12D3-A456-426614174000";
+
+    fn ios_id() -> DeviceId {
+        DeviceId::ios(IOS_UDID).unwrap()
+    }
+
+    fn call(program: &str, args: &[&str]) -> (PathBuf, Vec<OsString>) {
+        (
+            PathBuf::from(program),
+            args.iter().map(OsString::from).collect(),
+        )
+    }
+
+    fn devices_with_state(state: &str) -> String {
+        format!(
+            r#"{{"devices":{{"com.apple.CoreSimulator.SimRuntime.iOS-26-2":[{{"udid":"{IOS_UDID}","name":"iPhone","state":"{state}","isAvailable":true}}]}}}}"#
+        )
+    }
+
+    fn script_lifecycle(fake: &FakeRunner, boot_stderr: Option<&str>) {
+        let boot = match boot_stderr {
+            Some(stderr) => FakeResponse::failed(1, stderr),
+            None => FakeResponse::ok(""),
+        };
+        fake.script(simctl(&["boot", IOS_UDID]), boot);
+        fake.script(open_device_hub(IOS_UDID), FakeResponse::ok(""));
+    }
+
+    #[tokio::test]
+    async fn boot_runs_simctl_then_devicehub() {
+        let fake = FakeRunner::new();
+        script_lifecycle(&fake, None);
+        provider(fake.clone())
+            .boot(&ios_id(), BootOptions::default())
+            .await
+            .unwrap();
+
+        assert_eq!(
+            fake.calls(),
+            vec![
+                call("xcrun", &["simctl", "boot", IOS_UDID]),
+                call(
+                    "open",
+                    &["-a", "DeviceHub", "--args", "-CurrentDeviceUDID", IOS_UDID]
+                )
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn already_booted_counts_as_success() {
+        let fake = FakeRunner::new();
+        script_lifecycle(
+            &fake,
+            Some("Unable to boot device in current state: Booted"),
+        );
+        provider(fake.clone())
+            .boot(&ios_id(), BootOptions::default())
+            .await
+            .unwrap();
+        assert_eq!(fake.calls().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn headless_boot_skips_the_ui() {
+        let fake = FakeRunner::new();
+        fake.script(simctl(&["boot", IOS_UDID]), FakeResponse::ok(""));
+        provider(fake.clone())
+            .boot(
+                &ios_id(),
+                BootOptions {
+                    headless: true,
+                    ..BootOptions::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            fake.calls(),
+            vec![call("xcrun", &["simctl", "boot", IOS_UDID])]
+        );
+    }
+
+    #[tokio::test]
+    async fn shutdown_is_idempotent() {
+        let fake = FakeRunner::new();
+        fake.script(
+            simctl(&["shutdown", IOS_UDID]),
+            FakeResponse::failed(1, "current state: Shutdown"),
+        );
+        provider(fake.clone()).shutdown(&ios_id()).await.unwrap();
+        assert_eq!(fake.calls().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn wipe_shuts_down_then_erases() {
+        let fake = FakeRunner::new();
+        fake.script(simctl(&["shutdown", IOS_UDID]), FakeResponse::ok(""));
+        fake.script(simctl(&["erase", IOS_UDID]), FakeResponse::ok(""));
+        provider(fake.clone()).wipe(&ios_id()).await.unwrap();
+
+        assert_eq!(
+            fake.calls(),
+            vec![
+                call("xcrun", &["simctl", "shutdown", IOS_UDID]),
+                call("xcrun", &["simctl", "erase", IOS_UDID])
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn delete_shuts_down_then_deletes() {
+        let fake = FakeRunner::new();
+        fake.script(simctl(&["shutdown", IOS_UDID]), FakeResponse::ok(""));
+        fake.script(simctl(&["delete", IOS_UDID]), FakeResponse::ok(""));
+        provider(fake.clone()).delete(&ios_id()).await.unwrap();
+
+        assert_eq!(
+            fake.calls(),
+            vec![
+                call("xcrun", &["simctl", "shutdown", IOS_UDID]),
+                call("xcrun", &["simctl", "delete", IOS_UDID])
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn restart_waits_for_shutdown_then_boots() {
+        let fake = FakeRunner::new();
+        fake.script(simctl(&["shutdown", IOS_UDID]), FakeResponse::ok(""));
+        fake.script(
+            command("devices"),
+            FakeResponse::ok(devices_with_state("Shutdown")),
+        );
+        fake.script(simctl(&["boot", IOS_UDID]), FakeResponse::ok(""));
+        fake.script(open_device_hub(IOS_UDID), FakeResponse::ok(""));
+
+        provider(fake.clone())
+            .restart(&ios_id(), BootOptions::default())
+            .await
+            .unwrap();
+
+        assert_eq!(
+            fake.calls(),
+            vec![
+                call("xcrun", &["simctl", "shutdown", IOS_UDID]),
+                call("xcrun", &["simctl", "list", "-j", "devices"]),
+                call("xcrun", &["simctl", "boot", IOS_UDID]),
+                call(
+                    "open",
+                    &["-a", "DeviceHub", "--args", "-CurrentDeviceUDID", IOS_UDID]
+                )
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn create_returns_the_new_device_id() {
+        let fake = FakeRunner::new();
+        fake.script(
+            simctl(&[
+                "create",
+                "New iPhone",
+                "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro",
+                "com.apple.CoreSimulator.SimRuntime.iOS-26-2",
+            ]),
+            FakeResponse::ok(format!("{IOS_UDID}\n")),
+        );
+
+        let created = provider(fake.clone())
+            .create(&CreateOptions {
+                name: "New iPhone".to_string(),
+                device_type: "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro".to_string(),
+                runtime: "com.apple.CoreSimulator.SimRuntime.iOS-26-2".to_string(),
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(created, ios_id());
+        assert_eq!(fake.calls().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn invalid_name_is_rejected_before_any_command() {
+        let fake = FakeRunner::new();
+        let error = provider(fake.clone())
+            .create(&CreateOptions {
+                name: "bad/name".to_string(),
+                device_type: "type".to_string(),
+                runtime: "runtime".to_string(),
+            })
+            .await
+            .unwrap_err();
+
+        assert!(matches!(error, SimError::InvalidInput(_)));
+        assert!(fake.calls().is_empty());
+    }
+
+    #[tokio::test]
+    async fn android_id_is_rejected_before_any_command() {
+        let fake = FakeRunner::new();
+        let android = DeviceId::android("Pixel_9a").unwrap();
+        let error = provider(fake.clone())
+            .boot(&android, BootOptions::default())
+            .await
+            .unwrap_err();
+
+        assert!(matches!(error, SimError::InvalidInput(_)));
+        assert!(fake.calls().is_empty());
+    }
+
+    #[ignore = "requires a real Xcode and simctl"]
+    #[tokio::test]
+    async fn it_lists_real_simulators() {
+        let provider = IosProvider::new(Arc::new(simrack_proc::RealRunner));
+        let devices = provider.list().await.unwrap();
+        assert!(!devices.is_empty(), "expected at least one simulator");
     }
 
     #[tokio::test]

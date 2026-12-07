@@ -28,6 +28,11 @@ Treat these as the shapes to verify, not as guaranteed flags for every Xcode:
 | Erase | `xcrun simctl erase <udid>` (device must be shut down) |
 | Delete | `xcrun simctl delete <udid>` |
 | Create | `xcrun simctl create <name> <device-type> <runtime>` |
+| Boot | `xcrun simctl boot <udid>` then `open -a DeviceHub --args -CurrentDeviceUDID <udid>` (Xcode 27; older Xcode: `Simulator`) |
+| Shut down | `xcrun simctl shutdown <udid>`; already shut down counts as success |
+| Erase | `xcrun simctl erase <udid>` (shut down first) |
+| Delete | `xcrun simctl delete <udid>` (shut down first) |
+| Create | `xcrun simctl create <name> <device-type> <runtime>` |
 | Screenshot | `xcrun simctl io <udid> screenshot <file>` |
 | Record | `xcrun simctl io <udid> recordVideo --codec h264 <file>` |
 | Location | `xcrun simctl location <udid> set <lat>,<lon>` / `clear` |
@@ -42,8 +47,13 @@ Treat these as the shapes to verify, not as guaranteed flags for every Xcode:
 ## Invariants
 
 - **Device ID:** `ios:<udid>`. Validate UDIDs as UUIDs before using them.
+- **Simulator UI:** Xcode 27 renamed Simulator.app to **DeviceHub**. `open -a Simulator` fails; use `open -a DeviceHub --args -CurrentDeviceUDID <udid>`. Older Xcode uses Simulator.
 - **Names:** accept only `^[A-Za-z0-9._ -]{1,64}$` for create. Reject before running any command.
-- **Already booted:** `simctl boot` can exit non-zero when the device is already booted. Treat the documented "current state Booted" case as success, not as an error.
+- **Already booted:** `simctl boot` can exit non-zero when the device is already booted. Treat the documented "current state: Booted" case as success, not as an error.
+- **Already shut down:** `simctl shutdown` can exit non-zero; treat "current state: Shutdown" as success.
+- **Erase/delete:** shut down first; `erase` is the wipe operation. The UI confirms before the provider runs.
+- **Restart:** shutdown, poll `simctl list -j devices` until `Shutdown` (15 s timeout), boot.
+- **Headless:** `BootOptions.headless` skips opening DeviceHub; the device has no UI window.
 - **Unavailable devices:** drop `isAvailable == false` from listings.
 - **State strings:** map `Booted`, `Booting`, `Shutdown`, `Shutting Down` explicitly; unknown strings become `Unknown`, never a panic.
 - **JSON parsing:** `#[serde(default)]` everywhere; ignore unknown fields; never index maps without a default.

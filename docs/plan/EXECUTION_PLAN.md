@@ -74,6 +74,8 @@ simrack/
 pub enum Platform { Ios, Android }
 pub enum DeviceState { ShutDown, Booting, Booted, ShuttingDown, Unknown }
 pub struct DeviceId(pub String);               // "ios:<udid>" | "android:<avd-name>"
+pub struct BootOptions { pub cold: bool, pub headless: bool }
+pub struct CreateOptions { pub name: String, pub device_type: String, pub runtime: String }
 pub struct Device {
     pub id: DeviceId, pub platform: Platform, pub name: String,
     pub os_version: String,                    // "iOS 18.2" | "Android 15 (API 35)"
@@ -93,6 +95,7 @@ pub trait DeviceProvider: Send + Sync {
     async fn wipe(&self, id: &DeviceId) -> Result<(), SimError>;
     async fn delete(&self, id: &DeviceId) -> Result<(), SimError>;
     async fn screenshot(&self, id: &DeviceId, out: &Path) -> Result<(), SimError>;
+    async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError>;
     // ...one method per capability; unsupported ones return SimError::Unsupported
 }
 #[async_trait::async_trait]

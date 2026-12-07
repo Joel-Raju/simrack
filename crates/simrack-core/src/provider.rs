@@ -4,7 +4,7 @@ use std::path::Path;
 
 use async_trait::async_trait;
 
-use crate::domain::{BootOptions, CapabilitySet, Device, DeviceId, Platform};
+use crate::domain::{BootOptions, CapabilitySet, CreateOptions, Device, DeviceId, Platform};
 use crate::error::SimError;
 
 #[async_trait]
@@ -31,4 +31,6 @@ pub trait DeviceProvider: Send + Sync {
     async fn delete(&self, id: &DeviceId) -> Result<(), SimError>;
 
     async fn screenshot(&self, id: &DeviceId, out: &Path) -> Result<(), SimError>;
+
+    async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError>;
 }

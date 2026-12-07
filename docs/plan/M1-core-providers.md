@@ -24,8 +24,8 @@ Outcome: `simrack-core`, `simrack-ios`, `simrack-android` can list devices and r
 
 ### M1-04 iOS: lifecycle (P0)
 **Goal:** boot, shutdown, restart, wipe, delete, create.
-**Details:** implement per the `simctl-adapter` skill. Boot = `simctl boot` + `open -a Simulator --args -CurrentDeviceUDID <udid>`; "already Booted" counts as success. Restart = shutdown, wait until `Shutdown` (poll with timeout 15 s), boot. Wipe requires shut down (provider shuts down first if booted — the UI confirms). Create returns the new `DeviceId`. Validate names (`^[A-Za-z0-9._ -]{1,64}$`) and UDIDs (UUID format).
-**Tests:** FakeRunner asserts exact arg arrays for every action; state-error mapping (already booted, invalid state); restart sequence order; invalid input rejected before any command runs.
+**Details:** implement per the `simctl-adapter` skill. Boot = `simctl boot <udid>` then `open -a DeviceHub --args -CurrentDeviceUDID <udid>` (Xcode 27; older Xcode: `Simulator`); "already Booted" counts as success; `headless` skips the UI open. Restart = shutdown, wait until `Shutdown` (poll `simctl list -j devices` with a 15 s timeout), boot. Wipe = shut down first, then `simctl erase`; delete = shut down first, then `simctl delete`. Create takes a `CreateOptions { name, device_type, runtime }`, runs `simctl create`, and returns the new `DeviceId`. Validate names (`^[A-Za-z0-9._ -]{1,64}$`) and UDIDs (UUID format) before any command.
+**Tests:** FakeRunner asserts exact arg arrays for every action (boot/open/shutdown/erase/delete/restart/create); already-booted and already-shutdown state mapping; restart sequence order; invalid input and Android IDs rejected before any command runs; headless boot skips the UI. Optional **[HUMAN]**: `just it-ios` runs the ignored real-simctl list check.
 **Gate (AUTO):** `cargo test -p simrack-ios` · `just verify`. Optional **[HUMAN]**: `just it-ios` boots and shuts down a real simulator (`#[ignore]` test).
 **Commit:** `feat(ios): simulator lifecycle actions`
 

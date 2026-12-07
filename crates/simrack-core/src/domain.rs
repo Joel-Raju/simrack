@@ -294,6 +294,16 @@ pub struct BootOptions {
     pub headless: bool,
 }
 
+/// Inputs for creating a new device. The meanings are provider-specific:
+/// iOS uses a simulator device type + runtime identifier; Android uses a
+/// hardware profile + system image package.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CreateOptions {
+    pub name: String,
+    pub device_type: String,
+    pub runtime: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
