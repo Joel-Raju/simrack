@@ -94,7 +94,7 @@ Do not start a task before these inputs exist.
 
 ## Blocked
 
-- **M0-07 (HUMAN).** The environment lacks Simulator.app and Accessibility, and the iOS runtime has no `sh`. `simctl` has no rotation command. ADR 0003 recommends cutting iOS rotation and the interactive shell; confirm on a GUI Mac or approve the cut. Do not mark M0-07 done until the human replies.
+- **M0-07 (HUMAN).** The human is running the spike on a GUI Mac with Simulator.app and Accessibility; results are pending. This agent environment lacks both and the iOS runtime has no `sh`. ADR 0003 recommends cutting iOS rotation and the interactive shell until the GUI-Mac results say otherwise.
 
 ## Notes for next session
 

@@ -58,9 +58,9 @@ Run the spike on a GUI Mac if available:
 xcrun simctl boot <udid>
 open -a Simulator --args -CurrentDeviceUDID <udid>
 xcrun simctl bootstatus <udid> -b
-spikes/ios-rotate/rotate.sh right
-spikes/ios-rotate/rotate.sh left
-spikes/ios-rotate/rotate.sh right keys
+spikes/ios-rotate/rotate.sh right menu "iPhone 17 Pro"
+spikes/ios-rotate/rotate.sh left menu "iPhone 17 Pro"
+spikes/ios-rotate/rotate.sh right keys "iPhone 17 Pro"
 spikes/ios-rotate/shell-check.sh <udid>
 ```
 

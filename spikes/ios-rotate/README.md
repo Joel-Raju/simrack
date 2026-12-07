@@ -32,13 +32,18 @@ open -a Simulator --args -CurrentDeviceUDID <udid>
 xcrun simctl bootstatus <udid> -b
 
 # 2. Rotation (menu or Cmd+Left/Right)
-./rotate.sh right
-./rotate.sh left
-./rotate.sh right keys
+./rotate.sh right menu "iPhone 17 Pro"
+./rotate.sh left menu "iPhone 17 Pro"
+./rotate.sh right keys "iPhone 17 Pro"
 
 # 3. Shell
 ./shell-check.sh <udid>
 ```
+
+The optional third argument targets the Simulator window whose title contains
+that device name, so multiple booted devices can be tested. The script prints
+`elapsed_ms` and normally raises the target window, which may steal focus;
+record that.
 
 `rotate.sh` fails clearly if Simulator.app is not running or Accessibility is
 not granted. Do not grant Accessibility just to run this script without
