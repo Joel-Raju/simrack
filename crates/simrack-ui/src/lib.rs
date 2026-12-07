@@ -1,1 +1,8 @@
 //! Slint components, screens and view-models.
+
+mod ui {
+    #![allow(clippy::all, clippy::unwrap_used, clippy::expect_used)]
+    slint::include_modules!();
+}
+
+pub use ui::*;

@@ -1,0 +1,82 @@
+import {
+    DeviceCard,
+    FocusOrderProbe,
+    Key,
+    Pill,
+    Slider,
+    Switch,
+} from "components/components.slint";
+import { GalleryWindow } from "gallery.slint";
+
+export { GalleryWindow, FocusOrderProbe }
+
+export component KeyProbe inherits Window {
+    in-out property <bool> key-enabled: true;
+    out property <int> clicks: 0;
+
+    public function focus-key() {
+        key.focus-self();
+    }
+
+    key := Key {
+        width: 200px;
+        label: "Boot";
+        enabled: root.key-enabled;
+        clicked => { root.clicks += 1; }
+    }
+}
+
+export component PillProbe inherits Window {
+    out property <int> clicks: 0;
+
+    Pill {
+        label: "All";
+        clicked => { root.clicks += 1; }
+    }
+}
+
+export component SwitchProbe inherits Window {
+    out property <int> changes: 0;
+    out property <bool> checked-state: false;
+
+    public function focus-switch() {
+        control.focus-self();
+    }
+
+    control := Switch {
+        width: 320px;
+        label: "Record";
+        checked: root.checked-state;
+        toggled(value) => {
+            root.checked-state = value;
+            root.changes += 1;
+        }
+    }
+}
+
+export component SliderProbe inherits Window {
+    out property <float> current: 50;
+
+    public function focus-slider() {
+        control.focus-self();
+    }
+
+    control := Slider {
+        width: 320px;
+        label: "Volume";
+        value: root.current;
+        changed(value) => { root.current = value; }
+    }
+}
+
+export component DeviceCardProbe inherits Window {
+    out property <int> clicks: 0;
+
+    DeviceCard {
+        width: 320px;
+        name: "iPhone 17 Pro";
+        caption: "iOS 26.2 · Booted";
+        state: "Booted";
+        clicked => { root.clicks += 1; }
+    }
+}

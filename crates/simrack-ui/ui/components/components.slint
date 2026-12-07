@@ -1,0 +1,969 @@
+// SimRack component library. Colors/radii/motion come from Theme only.
+import { Theme } from "../theme.slint";
+
+// --- Surfaces -------------------------------------------------------------
+
+export component Raised inherits Rectangle {
+    in property <length> radius: Theme.radius-card;
+    background: transparent;
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: root.radius;
+        background: Theme.surface;
+        drop-shadow-color: Theme.shadow-dark;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-x: 8px;
+        drop-shadow-offset-y: 8px;
+    }
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: root.radius;
+        background: Theme.surface;
+        drop-shadow-color: Theme.shadow-light;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-x: -8px;
+        drop-shadow-offset-y: -8px;
+    }
+}
+
+export component Inset inherits Rectangle {
+    in property <length> radius: Theme.radius-field;
+    background: Theme.surface;
+    border-radius: root.radius;
+    border-width: 1px;
+    border-color: Theme.shadow-dark;
+    clip: true;
+    inner-shadow-color: Theme.shadow-dark;
+    inner-shadow-blur: 9px;
+    inner-shadow-offset-x: 4px;
+    inner-shadow-offset-y: 4px;
+}
+
+export component Card inherits Rectangle {
+    in property <string> title: "Card";
+    in property <string> body: "";
+    height: 140px;
+    background: transparent;
+
+    Raised {
+        width: 100%;
+        height: 100%;
+        radius: Theme.radius-card;
+    }
+
+    VerticalLayout {
+        padding: Theme.space-20;
+        spacing: Theme.space-8;
+
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-title;
+            font-weight: 700;
+        }
+
+        Text {
+            text: root.body;
+            color: Theme.text-muted;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-body;
+            wrap: word-wrap;
+            vertical-stretch: 1;
+        }
+    }
+}
+
+// --- Controls -------------------------------------------------------------
+
+export component Key inherits Rectangle {
+    in property <string> label: "Action";
+    in property <string> hint: "";
+    in property <bool> primary: false;
+    in property <bool> destructive: false;
+    in property <bool> enabled: true;
+    in property <string> disabled-reason: "";
+    in property <bool> reduced-motion: false;
+    callback clicked();
+    height: 92px;
+    background: transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.enabled ? root.hint : root.disabled-reason;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if (root.enabled) {
+            root.clicked();
+        }
+    }
+
+    out property <bool> has-focus: fs.has-focus;
+
+    public function focus-self() {
+        fs.focus();
+    }
+
+    fs := FocusScope {
+        width: 0px;
+        height: 0px;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                if (root.enabled) {
+                    root.clicked();
+                }
+                return accept;
+            }
+            reject
+        }
+    }
+
+    Rectangle {
+        y: 6px;
+        width: 100%;
+        height: root.height - 6px;
+        border-radius: Theme.radius-key;
+        background: root.primary ? Theme.accent-edge : Theme.key-edge;
+        opacity: root.enabled ? 1 : 0.45;
+    }
+
+    surface := Rectangle {
+        y: (touch.pressed && root.enabled && !root.reduced-motion) ? 10px : 6px;
+        width: 100%;
+        height: root.height - 6px;
+        border-radius: Theme.radius-key;
+        background: root.primary
+            ? @linear-gradient(180deg, Theme.accent-top 0%, Theme.accent 100%)
+            : @linear-gradient(180deg, Theme.key-top 0%, Theme.key-bottom 100%);
+        drop-shadow-color: root.primary ? Theme.accent-glow : Theme.shadow-dark;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 12px;
+        opacity: root.enabled ? 1 : 0.6;
+        animate y {
+            duration: root.reduced-motion ? 0ms : (touch.pressed ? Theme.motion-press : Theme.motion-release);
+            easing: ease-out;
+        }
+
+        Text {
+            x: 16px;
+            y: 20px;
+            width: parent.width - 32px;
+            text: root.label;
+            color: root.primary ? Theme.on-accent : (root.destructive ? Theme.destructive : Theme.text);
+            font-family: Theme.font-ui;
+            font-size: Theme.type-title;
+            font-weight: 700;
+            overflow: elide;
+        }
+
+        Text {
+            x: 16px;
+            y: 48px;
+            width: parent.width - 32px;
+            text: !root.enabled && root.disabled-reason != "" ? root.disabled-reason : root.hint;
+            color: root.primary ? Theme.on-accent-muted : Theme.text-muted;
+            font-family: Theme.font-mono;
+            font-size: Theme.type-mono-label;
+            overflow: elide;
+        }
+
+        touch := TouchArea {
+            enabled: root.enabled;
+            clicked => { root.clicked(); }
+            double-clicked => { root.clicked(); }
+        }
+    }
+
+    Rectangle {
+        visible: fs.has-focus;
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: Theme.radius-key + 3px;
+        border-width: 2px;
+        border-color: Theme.accent;
+        background: transparent;
+    }
+}
+
+export component Pill inherits Rectangle {
+    in property <string> label: "All";
+    in-out property <bool> selected: false;
+    in property <bool> enabled: true;
+    in property <string> disabled-reason: "";
+    in property <bool> reduced-motion: false;
+    callback clicked();
+    height: 44px;
+    width: max(44px, label-text.preferred-width + 32px);
+    background: transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checked: root.selected;
+    accessible-enabled: root.enabled;
+    accessible-description: root.enabled ? "" : root.disabled-reason;
+    accessible-action-default => {
+        if (root.enabled) {
+            root.clicked();
+        }
+    }
+
+    out property <bool> has-focus: fs.has-focus;
+
+    public function focus-self() {
+        fs.focus();
+    }
+
+    fs := FocusScope {
+        width: 0px;
+        height: 0px;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                if (root.enabled) {
+                    root.clicked();
+                }
+                return accept;
+            }
+            reject
+        }
+    }
+
+    if !root.selected : Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: Theme.radius-pill;
+        background: Theme.surface;
+        drop-shadow-color: Theme.shadow-dark;
+        drop-shadow-blur: 9px;
+        drop-shadow-offset-x: 4px;
+        drop-shadow-offset-y: 4px;
+        opacity: root.enabled ? 1 : 0.5;
+    }
+
+    Rectangle {
+        visible: root.selected;
+        width: 100%;
+        height: 100%;
+        border-radius: Theme.radius-pill;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.shadow-dark;
+        inner-shadow-color: Theme.shadow-dark;
+        inner-shadow-blur: 7px;
+        inner-shadow-offset-x: 3px;
+        inner-shadow-offset-y: 3px;
+    }
+
+    label-text := Text {
+        x: 16px;
+        width: parent.width - 32px;
+        height: parent.height;
+        text: root.label;
+        color: root.enabled ? Theme.text : Theme.text-muted;
+        font-family: Theme.font-ui;
+        font-size: Theme.type-body;
+        font-weight: root.selected ? 700 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+
+    Rectangle {
+        visible: fs.has-focus;
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: Theme.radius-pill + 3px;
+        border-width: 2px;
+        border-color: Theme.accent;
+        background: transparent;
+    }
+}
+
+export component Switch inherits Rectangle {
+    in property <string> label: "Enabled";
+    in-out property <bool> checked: false;
+    in property <bool> enabled: true;
+    in property <string> disabled-reason: "";
+    in property <bool> reduced-motion: false;
+    callback toggled(bool);
+    height: 44px;
+    background: transparent;
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-description: root.enabled ? "" : root.disabled-reason;
+    accessible-action-default => {
+        if (root.enabled) {
+            root.toggle();
+        }
+    }
+
+    out property <bool> has-focus: fs.has-focus;
+
+    public function focus-self() {
+        fs.focus();
+    }
+
+    function toggle() {
+        checked = !checked;
+        toggled(checked);
+    }
+
+    fs := FocusScope {
+        width: 0px;
+        height: 0px;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                if (root.enabled) {
+                    root.toggle();
+                }
+                return accept;
+            }
+            reject
+        }
+    }
+
+    Text {
+        x: 0;
+        y: 0;
+        width: root.width - 80px;
+        height: parent.height;
+        text: root.label;
+        color: root.enabled ? Theme.text : Theme.text-muted;
+        font-family: Theme.font-ui;
+        font-size: Theme.type-body;
+        vertical-alignment: center;
+    }
+
+    track := Rectangle {
+        x: root.width - 64px;
+        y: 5px;
+        width: 64px;
+        height: 34px;
+        border-radius: 17px;
+        background: root.checked ? Theme.status-ok : Theme.off;
+        opacity: root.enabled ? 1 : 0.5;
+
+        Rectangle {
+            width: 24px;
+            height: 24px;
+            y: 5px;
+            x: root.checked ? 34px : 6px;
+            border-radius: 12px;
+            background: Theme.surface;
+            drop-shadow-color: Theme.shadow-dark;
+            drop-shadow-blur: 4px;
+            drop-shadow-offset-y: 2px;
+            animate x {
+                duration: root.reduced-motion ? 0ms : Theme.motion-switch;
+                easing: ease-in-out;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.toggle(); }
+    }
+
+    Rectangle {
+        visible: fs.has-focus;
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: 23px;
+        border-width: 2px;
+        border-color: Theme.accent;
+        background: transparent;
+    }
+}
+
+export component Slider inherits Rectangle {
+    in property <string> label: "Value";
+    in-out property <float> value: 50;
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in property <float> step: 1;
+    in property <bool> enabled: true;
+    in property <string> disabled-reason: "";
+    in property <bool> reduced-motion: false;
+    callback changed(float);
+    height: 56px;
+    background: transparent;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: root.step;
+    accessible-enabled: root.enabled;
+    accessible-description: root.enabled ? "" : root.disabled-reason;
+    accessible-action-set-value(v) => {
+        if (v.is-float()) {
+            root.set-value(v.to-float());
+        }
+    }
+    accessible-action-increment => { root.set-value(root.value + root.step); }
+    accessible-action-decrement => { root.set-value(root.value - root.step); }
+
+    out property <bool> has-focus: fs.has-focus;
+    property <float> ratio: (root.value - root.minimum) / max(1.0, root.maximum - root.minimum);
+
+    public function focus-self() {
+        fs.focus();
+    }
+
+    function set-value(next: float) {
+        let clamped = next < root.minimum ? root.minimum : (next > root.maximum ? root.maximum : next);
+        let snapped = Math.round((clamped - root.minimum) / root.step) * root.step + root.minimum;
+        if (snapped != root.value) {
+            root.value = snapped;
+            root.changed(snapped);
+        }
+    }
+
+    function set-from-x(x: length) {
+        let next = root.minimum + (root.maximum - root.minimum) * (x / root.width);
+        root.set-value(next);
+    }
+
+    fs := FocusScope {
+        width: 0px;
+        height: 0px;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
+                root.set-value(root.value - root.step);
+                return accept;
+            }
+            if (event.text == Key.RightArrow || event.text == Key.UpArrow) {
+                root.set-value(root.value + root.step);
+                return accept;
+            }
+            if (event.text == Key.Home) {
+                root.set-value(root.minimum);
+                return accept;
+            }
+            if (event.text == Key.End) {
+                root.set-value(root.maximum);
+                return accept;
+            }
+            reject
+        }
+    }
+
+    Text {
+        x: 0;
+        y: 0;
+        width: parent.width - 80px;
+        height: 22px;
+        text: root.label;
+        color: root.enabled ? Theme.text : Theme.text-muted;
+        font-family: Theme.font-ui;
+        font-size: Theme.type-caption;
+        vertical-alignment: center;
+    }
+
+    Text {
+        x: parent.width - 80px;
+        y: 0;
+        width: 80px;
+        height: 22px;
+        text: root.value;
+        color: root.enabled ? Theme.text-muted : Theme.text-muted;
+        font-family: Theme.font-mono;
+        font-size: Theme.type-mono-label;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+
+    Rectangle {
+        x: 0;
+        y: 30px;
+        width: 100%;
+        height: 12px;
+        border-radius: 6px;
+        background: Theme.surface;
+        inner-shadow-color: Theme.shadow-dark;
+        inner-shadow-blur: 7px;
+        inner-shadow-offset-y: 2px;
+        opacity: root.enabled ? 1 : 0.5;
+    }
+
+    Rectangle {
+        x: 0;
+        y: 30px;
+        width: root.width * root.ratio;
+        height: 12px;
+        border-radius: 6px;
+        background: Theme.track-fill;
+        opacity: root.enabled ? 1 : 0.5;
+    }
+
+    Rectangle {
+        x: (root.width - 28px) * root.ratio;
+        y: 22px;
+        width: 28px;
+        height: 28px;
+        border-radius: 14px;
+        background: Theme.surface;
+        drop-shadow-color: Theme.shadow-dark;
+        drop-shadow-blur: 4px;
+        drop-shadow-offset-y: 2px;
+        opacity: root.enabled ? 1 : 0.6;
+
+        Rectangle {
+            x: 8px;
+            y: 22px;
+            width: 12px;
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.accent;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        y: 20px;
+        width: 100%;
+        height: 36px;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind != PointerEventKind.up) {
+                root.set-from-x(self.mouse-x);
+                fs.focus();
+            }
+        }
+    }
+
+    Rectangle {
+        visible: fs.has-focus;
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: 6px;
+        border-width: 2px;
+        border-color: Theme.accent;
+        background: transparent;
+    }
+}
+
+export component InsetField inherits Rectangle {
+    in property <string> label: "Value";
+    in property <string> value: "";
+    in property <bool> enabled: true;
+    in property <string> disabled-reason: "";
+    height: 44px;
+    background: transparent;
+    accessible-role: text-input;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-read-only: true;
+    accessible-enabled: root.enabled;
+    accessible-description: root.enabled ? "" : root.disabled-reason;
+
+    out property <bool> has-focus: fs.has-focus;
+
+    public function focus-self() {
+        fs.focus();
+    }
+
+    fs := FocusScope {
+        width: 0px;
+        height: 0px;
+        enabled: root.enabled;
+    }
+
+    Inset {
+        width: 100%;
+        height: 100%;
+        radius: Theme.radius-field;
+        opacity: root.enabled ? 1 : 0.6;
+    }
+
+    Text {
+        x: 16px;
+        y: 0;
+        width: parent.width - 32px;
+        height: parent.height;
+        text: root.value;
+        color: root.enabled ? Theme.text : Theme.text-muted;
+        font-family: Theme.font-mono;
+        font-size: Theme.type-mono-value;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    Rectangle {
+        visible: fs.has-focus;
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: Theme.radius-field + 3px;
+        border-width: 2px;
+        border-color: Theme.accent;
+        background: transparent;
+    }
+}
+
+export component Led inherits Rectangle {
+    in property <color> led-color: Theme.status-ok;
+    in property <bool> pulse: false;
+    in property <bool> reduced-motion: false;
+    property <bool> phase: false;
+    width: 11px;
+    height: 11px;
+    border-radius: 5.5px;
+    background: root.led-color;
+    opacity: root.pulse && !root.reduced-motion && root.phase ? 0.55 : 1.0;
+    drop-shadow-color: root.led-color;
+    drop-shadow-blur: 8px;
+    animate opacity {
+        duration: root.reduced-motion ? 0ms : Theme.motion-pulse;
+        easing: ease-in-out;
+    }
+
+    Timer {
+        interval: Theme.motion-pulse;
+        running: root.pulse && !root.reduced-motion;
+        triggered => { root.phase = !root.phase; }
+    }
+}
+
+// --- Device surfaces ------------------------------------------------------
+
+export component DeviceCard inherits Rectangle {
+    in property <string> name: "iPhone 16 Pro";
+    in property <string> caption: "iOS 18.2 · Booted";
+    in property <string> state: "Booted";
+    in-out property <bool> selected: false;
+    in property <bool> enabled: true;
+    in property <string> disabled-reason: "";
+    in property <bool> reduced-motion: false;
+    callback clicked();
+    height: 64px;
+    background: transparent;
+    accessible-role: button;
+    accessible-label: root.name + " · " + root.caption;
+    accessible-enabled: root.enabled;
+    accessible-description: root.enabled ? "" : root.disabled-reason;
+    accessible-action-default => {
+        if (root.enabled) {
+            root.clicked();
+        }
+    }
+
+    out property <bool> has-focus: fs.has-focus;
+
+    public function focus-self() {
+        fs.focus();
+    }
+
+    fs := FocusScope {
+        width: 0px;
+        height: 0px;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                if (root.enabled) {
+                    root.clicked();
+                }
+                return accept;
+            }
+            reject
+        }
+    }
+
+    Raised {
+        visible: !touch.pressed;
+        width: 100%;
+        height: 100%;
+        radius: Theme.radius-card;
+        opacity: root.enabled ? 1 : 0.55;
+    }
+
+    Inset {
+        visible: touch.pressed;
+        width: 100%;
+        height: 100%;
+        radius: Theme.radius-card;
+        opacity: root.enabled ? 1 : 0.55;
+    }
+
+    Led {
+        x: 16px;
+        y: 26px;
+        led-color: root.state == "Booted" ? Theme.status-ok : (root.state == "Booting" ? Theme.status-warn : Theme.off);
+        pulse: root.state == "Booting";
+        reduced-motion: root.reduced-motion;
+    }
+
+    Text {
+        x: 39px;
+        y: 12px;
+        width: parent.width - 55px;
+        height: 22px;
+        text: root.name;
+        color: root.enabled ? Theme.text : Theme.text-muted;
+        font-family: Theme.font-ui;
+        font-size: Theme.type-title;
+        font-weight: 700;
+        overflow: elide;
+    }
+
+    Text {
+        x: 39px;
+        y: 34px;
+        width: parent.width - 55px;
+        height: 18px;
+        text: root.caption;
+        color: Theme.text-muted;
+        font-family: Theme.font-mono;
+        font-size: Theme.type-mono-label;
+        overflow: elide;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+
+    Rectangle {
+        visible: root.selected;
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        border-radius: Theme.radius-card - 1px;
+        border-width: 2px;
+        border-color: Theme.accent;
+        background: transparent;
+    }
+
+    Rectangle {
+        visible: fs.has-focus;
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: Theme.radius-card + 3px;
+        border-width: 2px;
+        border-color: Theme.accent;
+        background: transparent;
+    }
+}
+
+export component DisplayPanel inherits Rectangle {
+    in property <string> eyebrow: "BOOTED · iOS 26.2";
+    in property <string> name: "iPhone 17 Pro";
+    in property <string> caption: "PORTRAIT · LIGHT";
+    height: 156px;
+    border-radius: Theme.radius-card;
+    background: Theme.display-bg;
+    border-width: 3px;
+    border-color: Theme.display-bezel;
+
+    Text {
+        x: 26px;
+        y: 24px;
+        text: root.eyebrow;
+        color: Theme.display-text;
+        font-family: Theme.font-mono;
+        font-size: Theme.type-mono-label;
+    }
+
+    Text {
+        x: 26px;
+        y: 48px;
+        width: root.width - 230px;
+        text: root.name;
+        color: Theme.display-heading;
+        font-family: Theme.font-ui;
+        font-size: Theme.type-display;
+        font-weight: 700;
+        overflow: elide;
+    }
+
+    Text {
+        x: 26px;
+        y: 116px;
+        text: root.caption;
+        color: Theme.display-text;
+        font-family: Theme.font-mono;
+        font-size: Theme.type-mono-label;
+    }
+
+    Rectangle {
+        x: root.width - 176px;
+        y: 46px;
+        width: 150px;
+        height: 64px;
+        background: transparent;
+
+        VerticalLayout {
+            spacing: 10px;
+            for row in 4 : HorizontalLayout {
+                spacing: 10px;
+                for column in 10 : Rectangle {
+                    width: 2.4px;
+                    height: 2.4px;
+                    border-radius: 1.2px;
+                    background: Theme.display-grille;
+                    opacity: Theme.opacity-grille;
+                }
+            }
+        }
+    }
+}
+
+// --- Feedback -------------------------------------------------------------
+
+export component Toast inherits Rectangle {
+    in property <string> message: "Booted";
+    in property <bool> can-undo: false;
+    in property <bool> shown: false;
+    in property <bool> reduced-motion: false;
+    callback undo();
+    width: 360px;
+    height: 72px;
+    visible: root.shown;
+    opacity: root.shown ? 1 : 0;
+    background: transparent;
+    animate opacity {
+        duration: root.reduced-motion ? 0ms : (root.shown ? Theme.motion-toast-in : Theme.motion-toast-out);
+        easing: ease-out;
+    }
+
+    Raised {
+        width: 100%;
+        height: 100%;
+        radius: Theme.radius-card;
+    }
+
+    Text {
+        x: 20px;
+        y: 0;
+        width: parent.width - (root.can-undo ? 110px : 40px);
+        height: parent.height;
+        text: root.message;
+        color: Theme.text;
+        font-family: Theme.font-ui;
+        font-size: Theme.type-body;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    if root.can-undo : Pill {
+        x: root.width - 92px;
+        y: 14px;
+        label: "Undo";
+        clicked => { root.undo(); }
+    }
+}
+
+export component Dialog inherits Rectangle {
+    in-out property <bool> open: false;
+    in property <string> title: "Delete device";
+    in property <string> message: "This cannot be undone.";
+    in property <string> confirm-label: "Delete";
+    in property <string> cancel-label: "Cancel";
+    in property <bool> destructive: true;
+    in property <bool> reduced-motion: false;
+    callback confirmed();
+    callback cancelled();
+    width: 460px;
+    height: 240px;
+    visible: root.open;
+    background: transparent;
+
+    Raised {
+        width: 100%;
+        height: 100%;
+        radius: Theme.radius-card;
+    }
+
+    VerticalLayout {
+        padding: Theme.space-22;
+        spacing: Theme.space-16;
+
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-title;
+            font-weight: 700;
+        }
+
+        Text {
+            text: root.message;
+            color: Theme.text-muted;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-body;
+            wrap: word-wrap;
+            vertical-stretch: 1;
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-12;
+            alignment: end;
+
+            cancel := Key {
+                width: 140px;
+                label: root.cancel-label;
+                hint: "Esc";
+                reduced-motion: root.reduced-motion;
+                clicked => { root.cancelled(); }
+            }
+
+            confirm := Key {
+                width: 140px;
+                label: root.confirm-label;
+                hint: "";
+                primary: !root.destructive;
+                destructive: root.destructive;
+                reduced-motion: root.reduced-motion;
+                clicked => { root.confirmed(); }
+            }
+        }
+    }
+
+    public function focus-cancel() {
+        cancel.focus-self();
+    }
+
+    init => {
+        if (root.open) {
+            cancel.focus-self();
+        }
+    }
+}
+
+// A tiny probe used by the focus-order test.
+export component FocusOrderProbe inherits Window {
+    out property <int> focused-index: first.has-focus ? 0 : (second.has-focus ? 1 : (third.has-focus ? 2 : -1));
+
+    public function focus-first() {
+        first.focus-self();
+    }
+
+    VerticalLayout {
+        first := Key { label: "First"; }
+        second := Key { label: "Second"; }
+        third := Key { label: "Third"; }
+    }
+}

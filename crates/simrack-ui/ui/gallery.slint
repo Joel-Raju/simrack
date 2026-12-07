@@ -1,0 +1,391 @@
+import { Theme } from "theme.slint";
+import {
+    Card,
+    DeviceCard,
+    Dialog,
+    DisplayPanel,
+    Inset,
+    InsetField,
+    Key,
+    Led,
+    Pill,
+    Raised,
+    Slider,
+    Switch,
+    Toast,
+} from "components/components.slint";
+import { ScrollView } from "std-widgets.slint";
+
+export component GalleryWindow inherits Window {
+    title: "SimRack — Component gallery";
+    preferred-width: 1100px;
+    preferred-height: 900px;
+    min-width: 800px;
+    min-height: 600px;
+    background: Theme.canvas;
+
+    in-out property <bool> dark <=> Theme.dark;
+    in-out property <int> selected-pill: 0;
+    in-out property <float> slider-value: 60;
+    in-out property <bool> dialog-open: true;
+    in-out property <bool> toast-visible: true;
+
+    ScrollView {
+        VerticalLayout {
+            padding: Theme.space-28;
+            spacing: Theme.space-22;
+
+            HorizontalLayout {
+                spacing: Theme.space-20;
+
+                Text {
+                    text: "SimRack components";
+                    color: Theme.text;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.type-logo;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+
+                Switch {
+                    width: 260px;
+                    label: "Night theme";
+                    checked: root.dark;
+                    toggled(value) => { root.dark = value; }
+                }
+            }
+
+            Text {
+                text: "SURFACES";
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.type-mono-label;
+                letter-spacing: 1px;
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-22;
+
+                Rectangle {
+                    width: 260px;
+                    height: 120px;
+
+                    Raised {
+                        width: 100%;
+                        height: 100%;
+                    }
+
+                    Text {
+                        text: "Raised";
+                        color: Theme.text;
+                        font-family: Theme.font-ui;
+                        font-size: Theme.type-title;
+                        font-weight: 700;
+                        x: 20px;
+                        y: 20px;
+                    }
+                }
+
+                Rectangle {
+                    width: 260px;
+                    height: 120px;
+
+                    Inset {
+                        width: 100%;
+                        height: 100%;
+                    }
+
+                    Text {
+                        text: "Inset";
+                        color: Theme.text;
+                        font-family: Theme.font-ui;
+                        font-size: Theme.type-title;
+                        font-weight: 700;
+                        x: 20px;
+                        y: 20px;
+                    }
+                }
+            }
+
+            Text {
+                text: "KEYS";
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.type-mono-label;
+                letter-spacing: 1px;
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-20;
+
+                Key {
+                    width: 180px;
+                    label: "Boot";
+                    hint: "⌘B";
+                    primary: true;
+                }
+
+                Key {
+                    width: 180px;
+                    label: "Shut down";
+                    hint: "⌘⇧B";
+                }
+
+                Key {
+                    width: 180px;
+                    label: "Wipe data";
+                    hint: "⌘⌫";
+                    destructive: true;
+                }
+
+                Key {
+                    width: 180px;
+                    label: "Unavailable";
+                    hint: "";
+                    enabled: false;
+                    disabled-reason: "Requires a booted device";
+                }
+            }
+
+            Text {
+                text: "FILTER PILLS";
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.type-mono-label;
+                letter-spacing: 1px;
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-12;
+
+                Pill {
+                    label: "All";
+                    selected: root.selected-pill == 0;
+                    clicked => { root.selected-pill = 0; }
+                }
+
+                Pill {
+                    label: "iOS";
+                    selected: root.selected-pill == 1;
+                    clicked => { root.selected-pill = 1; }
+                }
+
+                Pill {
+                    label: "Android";
+                    selected: root.selected-pill == 2;
+                    clicked => { root.selected-pill = 2; }
+                }
+            }
+
+            Text {
+                text: "CONTROLS";
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.type-mono-label;
+                letter-spacing: 1px;
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-22;
+
+                Switch {
+                    width: 300px;
+                    label: "Dark mode";
+                    checked: root.dark;
+                    toggled(value) => { root.dark = value; }
+                }
+
+                Slider {
+                    width: 340px;
+                    label: "Volume";
+                    value: root.slider-value;
+                    changed(value) => { root.slider-value = value; }
+                }
+
+                InsetField {
+                    width: 300px;
+                    label: "Coordinates";
+                    value: "37.7749, -122.4194";
+                }
+            }
+
+            Text {
+                text: "LEDS";
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.type-mono-label;
+                letter-spacing: 1px;
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-22;
+
+                Rectangle {
+                    width: 170px;
+                    height: 44px;
+                    background: transparent;
+
+                    Led {
+                        x: 0;
+                        y: 16px;
+                        led-color: Theme.status-ok;
+                    }
+
+                    Text {
+                        x: 22px;
+                        y: 0;
+                        height: parent.height;
+                        text: "Booted";
+                        color: Theme.text;
+                        font-family: Theme.font-ui;
+                        font-size: Theme.type-body;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Rectangle {
+                    width: 170px;
+                    height: 44px;
+                    background: transparent;
+
+                    Led {
+                        x: 0;
+                        y: 16px;
+                        led-color: Theme.status-warn;
+                        pulse: true;
+                    }
+
+                    Text {
+                        x: 22px;
+                        y: 0;
+                        height: parent.height;
+                        text: "Booting";
+                        color: Theme.text;
+                        font-family: Theme.font-ui;
+                        font-size: Theme.type-body;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Rectangle {
+                    width: 170px;
+                    height: 44px;
+                    background: transparent;
+
+                    Led {
+                        x: 0;
+                        y: 16px;
+                        led-color: Theme.off;
+                    }
+
+                    Text {
+                        x: 22px;
+                        y: 0;
+                        height: parent.height;
+                        text: "Shut down";
+                        color: Theme.text;
+                        font-family: Theme.font-ui;
+                        font-size: Theme.type-body;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Text {
+                text: "DEVICE CARDS";
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.type-mono-label;
+                letter-spacing: 1px;
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-16;
+
+                DeviceCard {
+                    width: 330px;
+                    name: "iPhone 17 Pro";
+                    caption: "iOS 26.2 · Booted";
+                    state: "Booted";
+                    selected: true;
+                }
+
+                DeviceCard {
+                    width: 330px;
+                    name: "Pixel 9a";
+                    caption: "Android 16 · Booting";
+                    state: "Booting";
+                }
+
+                DeviceCard {
+                    width: 330px;
+                    name: "iPhone 17";
+                    caption: "iOS 26.2 · Shut down";
+                    state: "Shut down";
+                }
+            }
+
+            Text {
+                text: "DISPLAY PANEL";
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.type-mono-label;
+                letter-spacing: 1px;
+            }
+
+            DisplayPanel {
+                eyebrow: "BOOTED · iOS 26.2";
+                name: "iPhone 17 Pro";
+                caption: "PORTRAIT · LIGHT";
+            }
+
+            Text {
+                text: "CARD + FEEDBACK";
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.type-mono-label;
+                letter-spacing: 1px;
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-22;
+
+                Card {
+                    width: 340px;
+                    title: "Location";
+                    body: "Saved spots appear here once you set a coordinate.";
+                }
+
+                Toast {
+                    message: "Booted iPhone 17 Pro";
+                    can-undo: true;
+                    visible: root.toast-visible;
+                    undo() => { root.toast-visible = false; }
+                }
+            }
+
+            Text {
+                text: "DIALOG";
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.type-mono-label;
+                letter-spacing: 1px;
+            }
+
+            Dialog {
+                open: root.dialog-open;
+                title: "Delete Pixel 9a?";
+                message: "This removes the emulator and its data. This cannot be undone.";
+                confirm-label: "Delete";
+                destructive: true;
+                confirmed => { root.dialog-open = false; }
+                cancelled => { root.dialog-open = false; }
+            }
+
+            Rectangle {
+                height: Theme.space-28;
+            }
+        }
+    }
+}

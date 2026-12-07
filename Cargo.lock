@@ -4298,6 +4298,11 @@ version = "0.1.0"
 [[package]]
 name = "simrack-ui"
 version = "0.1.0"
+dependencies = [
+ "i-slint-backend-testing",
+ "slint",
+ "slint-build",
+]
 
 [[package]]
 name = "siphasher"
