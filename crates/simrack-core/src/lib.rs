@@ -1,5 +1,6 @@
 //! Shared domain model, provider traits, store, config and environment checks.
 
+mod disk;
 mod dispatch;
 mod domain;
 mod error;
@@ -7,6 +8,7 @@ mod provider;
 mod refresh;
 mod store;
 
+pub use disk::DiskUsage;
 pub use dispatch::{Action, Command, Dispatcher, Event};
 pub use domain::{
     BootOptions, Capability, CapabilitySet, CreateOptions, Device, DeviceId, DeviceState, Platform,
