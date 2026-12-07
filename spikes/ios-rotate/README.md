@@ -10,8 +10,9 @@ Throwaway spike. Not shipped. It answers three questions:
 
 - Xcode 27.2 (27B52), iOS 26.2 runtime.
 - `simctl` has **no orientation/rotate command**.
-- **Simulator.app is not installed** in this Xcode: `open -a Simulator` fails and
-  `/Applications/Xcode.app/Contents/Developer/Applications` is missing.
+- **DeviceHub** is the Xcode 27 replacement for Simulator.app:
+  `/Applications/Xcode.app/Contents/Applications/DeviceHub.app`, process
+  `DeviceHub`, bundle `com.apple.dt.Devices`. `open -a DeviceHub` works.
 - `System Events` Accessibility (`UI elements enabled`) is **false** for the
   agent's terminal. Menu clicks and keystrokes will be blocked until it is
   granted.
@@ -26,9 +27,9 @@ Raw captures are in `results/`. The recommended decision is in
 ## Run
 
 ```sh
-# 1. Boot one simulator and open the Simulator UI (requires Simulator.app)
+# 1. Boot one simulator and open DeviceHub (Xcode 27; older Xcode: Simulator)
 xcrun simctl boot <udid>
-open -a Simulator --args -CurrentDeviceUDID <udid>
+open -a DeviceHub
 xcrun simctl bootstatus <udid> -b
 
 # 2. Rotation (menu or Cmd+Left/Right)
@@ -45,9 +46,10 @@ that device name, so multiple booted devices can be tested. The script prints
 `elapsed_ms` and normally raises the target window, which may steal focus;
 record that.
 
-`rotate.sh` fails clearly if Simulator.app is not running or Accessibility is
-not granted. Do not grant Accessibility just to run this script without
-understanding the permission; it is opt-in.
+`rotate.sh` detects DeviceHub first, falls back to Simulator (older Xcode), and
+fails clearly if neither is running or Accessibility is not granted. Do not
+grant Accessibility just to run this script without understanding the
+permission; it is opt-in.
 
 ## Apple Events
 

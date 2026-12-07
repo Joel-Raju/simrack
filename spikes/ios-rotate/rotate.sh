@@ -31,8 +31,15 @@ if [ -n "$device" ]; then
   esac
 fi
 
-if ! pgrep -x Simulator >/dev/null 2>&1; then
-  echo "Simulator.app is not running. Install/open Simulator first." >&2
+if pgrep -x DeviceHub >/dev/null 2>&1; then
+  process="DeviceHub"
+  app="DeviceHub"
+elif pgrep -x Simulator >/dev/null 2>&1; then
+  process="Simulator"
+  app="Simulator"
+else
+  echo "DeviceHub (or older Simulator) is not running. Open it first:" >&2
+  echo "  open -a DeviceHub" >&2
   exit 3
 fi
 
@@ -50,30 +57,30 @@ now_ms() {
 start="$(now_ms)"
 
 if [ "$mode" = "menu" ]; then
-  if [ -n "$device" ]; then
-    osascript <<EOF
+  osascript <<EOF
 tell application "System Events"
-  tell process "Simulator"
-    set targetWindow to first window whose name contains "$device"
-    perform action "AXRaise" of targetWindow
-    click menu item "$label" of menu "Device" of menu bar item "Device" of menu bar 1
+  tell process "$process"
+    if "$device" is not "" then
+      set targetWindow to first window whose name contains "$device"
+      perform action "AXRaise" of targetWindow
+    end if
+    try
+      click menu item "$label" of menu "Device" of menu bar item "Device" of menu bar 1
+    on error firstError
+      try
+        click menu item "$label" of menu "Device" of menu bar item "$process" of menu bar 1
+      on error
+        error "DeviceHub Device menu not found. Try keys mode or inspect the menus. " & firstError
+      end try
+    end try
   end tell
 end tell
 EOF
-  else
-    osascript <<EOF
-tell application "System Events"
-  tell process "Simulator"
-    click menu item "$label" of menu "Device" of menu bar item "Device" of menu bar 1
-  end tell
-end tell
-EOF
-  fi
 else
   osascript <<EOF
-tell application "Simulator" to activate
+tell application "$app" to activate
 tell application "System Events"
-  tell process "Simulator"
+  tell process "$process"
     if "$device" is not "" then
       set targetWindow to first window whose name contains "$device"
       perform action "AXRaise" of targetWindow

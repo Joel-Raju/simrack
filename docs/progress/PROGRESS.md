@@ -11,7 +11,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M0-04 Design tokens pipeline (P0) | done | fa6ad66 | `cargo xtask tokens --check` ok · `cargo xtask contrast --table` 38 checks, 0 failed (report-only) · `cargo test -p xtask` 6 passed · `just verify` exit 0 |
 | M0-05 Spike: Slint tactile controls and shadows (P0 ·HUMAN gate) | done | 246da05 | Skia + Slint 1.18.1 accepted; 128 MB RSS, 0.0% CPU, 286–292 ms startup, 12 MB LTO binary; FemtoVG 1.18.1 120 MB/424–492 ms; Skia on 1.19.1 build failed (bindgen/syn) → pinned 1.18.1; ADR 0002/0006 accepted; tray visual at M6-02 |
 | M0-06 ToolRunner and process crate (P0) | done | caa7cf7 | `cargo test -p simrack-proc` 8 passed · `just verify` exit 0 (fmt/clippy/deny) · `cargo xtask tokens --check` ok |
-| M0-07 Spike: iOS rotation, shell and Apple Events (P0 ·HUMAN gate) | in-progress | — | `simctl` has no rotate; Simulator.app missing; Accessibility false; `sh` absent; `simctl spawn <udid> launchctl` works; ADR 0003 recommends cut rotation + no interactive shell; human gate pending |
+| M0-07 Spike: iOS rotation, shell and Apple Events (P0 ·HUMAN gate) | in-progress | — | DeviceHub exists (process `DeviceHub`, `com.apple.dt.Devices`); Accessibility false; `sh` absent; `simctl spawn <udid> launchctl` works; ADR 0003 proposes P1 conditional; GUI-Mac run pending |
 | M0-08 Spike: Android emulator control (P0 ·HUMAN gate) | todo | | |
 | M1-01 Domain model and errors (P0) | todo | | |
 | M1-02 State store and diffing (P0) | todo | | |
@@ -94,7 +94,7 @@ Do not start a task before these inputs exist.
 
 ## Blocked
 
-- **M0-07 (HUMAN).** The human is running the spike on a GUI Mac with Simulator.app and Accessibility; results are pending. This agent environment lacks both and the iOS runtime has no `sh`. ADR 0003 recommends cutting iOS rotation and the interactive shell until the GUI-Mac results say otherwise.
+- **M0-07 (HUMAN).** DeviceHub exists and is running; Accessibility is false in the agent session and the iOS runtime has no `sh`. ADR 0003 proposes **P1 opt-in only if** the GUI-Mac run shows <200 ms, no focus theft and one permission; otherwise cut. Human is running the spike; results pending.
 
 ## Notes for next session
 

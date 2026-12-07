@@ -2,7 +2,9 @@ date: 2026-12-06T05:31:58Z
 xcode: Xcode 27.2 Build version 27B52
 runtime: iOS 26.2 (23C54)
 simctl rotate commands: 0
-Simulator.app: not found (`open -a Simulator` -> Unable to find application named 'Simulator')
-/Applications/Xcode.app/Contents/Developer/Applications: missing
+DeviceHub: /Applications/Xcode.app/Contents/Applications/DeviceHub.app
+DeviceHub process: DeviceHub (bundle com.apple.dt.Devices)
+open -a DeviceHub: ok
+Simulator.app: renamed to DeviceHub in Xcode 27; old path absent
 System Events UI elements enabled: false
 signing identity: Apple Development: joelraju@ymail.com (PLV3Z27GQX)

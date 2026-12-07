@@ -1,10 +1,13 @@
-rotation was not measured:
-- simctl has no orientation command (help has no rotate/orientation entry).
-- Simulator.app is not installed in this Xcode, so osascript cannot target a
-  Simulator process or menu.
-- System Events Accessibility is false; menu clicks and keystrokes would be
-  blocked even if the app were present.
-- No latency or focus-theft numbers exist.
+rotation was not measured in the agent session:
+- DeviceHub is present and running as process `DeviceHub`.
+- simctl has no orientation command.
+- System Events Accessibility is false; menu clicks and keystrokes are blocked.
+- No latency or focus-theft numbers exist yet.
 
-A human on a Mac with Simulator.app and Accessibility granted can run
-`./rotate.sh right`, `./rotate.sh left`, and `./rotate.sh right keys`.
+A human on a GUI Mac can grant Accessibility and run:
+  ./rotate.sh right menu "iPhone 17 Pro"
+  ./rotate.sh left menu "iPhone 17 Pro"
+  ./rotate.sh right keys "iPhone 17 Pro"
+
+The script prints elapsed_ms and raises the target window. Record focus theft,
+the correct device with two booted, and any Automation prompt.
