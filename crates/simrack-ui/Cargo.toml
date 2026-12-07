@@ -7,6 +7,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+simrack-core = { path = "../simrack-core" }
 slint = { version = "=1.18.1", default-features = false, features = [
     "std",
     "backend-winit",
@@ -15,6 +16,7 @@ slint = { version = "=1.18.1", default-features = false, features = [
     "system-tray",
     "accessibility",
 ] }
+nucleo-matcher = "0.3"
 
 [dev-dependencies]
 i-slint-backend-testing = "=1.18.1"

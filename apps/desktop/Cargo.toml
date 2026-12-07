@@ -16,6 +16,7 @@ simrack-ios = { path = "../../crates/simrack-ios" }
 simrack-android = { path = "../../crates/simrack-android" }
 simrack-proc = { path = "../../crates/simrack-proc" }
 simrack-fixtures = { path = "../../crates/simrack-fixtures" }
+simrack-ui = { path = "../../crates/simrack-ui" }
 slint = { version = "=1.18.1", default-features = false, features = [
     "std",
     "backend-winit",
@@ -32,9 +33,6 @@ toml = "1"
 tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = "0.3"
-
-[build-dependencies]
-slint-build = "=1.18.1"
 
 [dev-dependencies]
 tempfile = "3"

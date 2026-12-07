@@ -1,6 +1,9 @@
 fn main() {
     println!("cargo:rerun-if-changed=ui/lib.slint");
     println!("cargo:rerun-if-changed=ui/gallery.slint");
+    println!("cargo:rerun-if-changed=ui/main_window.slint");
+    println!("cargo:rerun-if-changed=ui/sidebar.slint");
+    println!("cargo:rerun-if-changed=ui/types.slint");
     println!("cargo:rerun-if-changed=ui/components/components.slint");
     println!("cargo:rerun-if-changed=ui/theme.slint");
 

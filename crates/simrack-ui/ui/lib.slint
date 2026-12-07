@@ -7,8 +7,21 @@ import {
     Switch,
 } from "components/components.slint";
 import { GalleryWindow } from "gallery.slint";
+import { MainWindow } from "main_window.slint";
+import { Sidebar } from "sidebar.slint";
+import { DeviceRow } from "types.slint";
 
-export { GalleryWindow, FocusOrderProbe }
+export { DeviceRow, GalleryWindow, FocusOrderProbe, MainWindow }
+
+export component SidebarProbe inherits Window {
+    in property <[DeviceRow]> devices: [];
+    in property <int> total-count: 0;
+
+    Sidebar {
+        devices: root.devices;
+        total-count: root.total-count;
+    }
+}
 
 export component KeyProbe inherits Window {
     in-out property <bool> key-enabled: true;

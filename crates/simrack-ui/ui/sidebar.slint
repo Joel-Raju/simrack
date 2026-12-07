@@ -1,0 +1,189 @@
+import { Theme } from "theme.slint";
+import { DeviceRow } from "types.slint";
+import { DeviceCard, Inset, Key, Pill } from "components/components.slint";
+import { ScrollView } from "std-widgets.slint";
+
+component SearchField inherits Rectangle {
+    in-out property <string> text: "";
+    callback edited(string);
+    height: 44px;
+    background: transparent;
+
+    Inset {
+        width: 100%;
+        height: 100%;
+        radius: Theme.radius-field;
+    }
+
+    input := TextInput {
+        x: 16px;
+        y: 0;
+        width: parent.width - 32px;
+        height: parent.height;
+        text <=> root.text;
+        color: Theme.text;
+        font-family: Theme.font-ui;
+        font-size: Theme.type-body;
+        single-line: true;
+        edited => { root.edited(root.text); }
+        accessible-role: text-input;
+        accessible-label: "Search devices";
+        accessible-placeholder-text: "Search devices   ⌘K";
+    }
+
+    Text {
+        visible: root.text == "";
+        x: 16px;
+        y: 0;
+        width: parent.width - 32px;
+        height: parent.height;
+        text: "Search devices   ⌘K";
+        color: Theme.text-muted;
+        font-family: Theme.font-ui;
+        font-size: Theme.type-body;
+        vertical-alignment: center;
+    }
+
+    Rectangle {
+        visible: input.has-focus;
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: Theme.radius-field + 3px;
+        border-width: 2px;
+        border-color: Theme.accent;
+        background: transparent;
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    in property <[DeviceRow]> devices: [];
+    in property <int> total-count: 0;
+    in-out property <string> query: "";
+    in-out property <int> filter: 0;
+    in-out property <string> selected-id: "";
+    callback query-changed(string);
+    callback filter-changed(int);
+    callback device-selected(string);
+    callback new-device();
+
+    width: 330px;
+    background: transparent;
+
+    VerticalLayout {
+        padding: Theme.space-20;
+        spacing: Theme.space-16;
+
+        Text {
+            text: "SimRack";
+            color: Theme.text;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-logo;
+            font-weight: 700;
+        }
+
+        Text {
+            text: "SIMULATORS & EMULATORS";
+            color: Theme.text-muted;
+            font-family: Theme.font-mono;
+            font-size: Theme.type-mono-label;
+            letter-spacing: 1px;
+        }
+
+        SearchField {
+            text: root.query;
+            edited(value) => {
+                root.query = value;
+                root.query-changed(value);
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-8;
+
+            Pill {
+                label: "All";
+                selected: root.filter == 0;
+                clicked => {
+                    root.filter = 0;
+                    root.filter-changed(0);
+                }
+            }
+
+            Pill {
+                label: "iOS";
+                selected: root.filter == 1;
+                clicked => {
+                    root.filter = 1;
+                    root.filter-changed(1);
+                }
+            }
+
+            Pill {
+                label: "Android";
+                selected: root.filter == 2;
+                clicked => {
+                    root.filter = 2;
+                    root.filter-changed(2);
+                }
+            }
+        }
+
+        if root.devices.length == 0 : Rectangle {
+            vertical-stretch: 1;
+            background: transparent;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: Theme.space-8;
+
+                Text {
+                    text: root.total-count == 0 ? "No devices yet" : "No matches";
+                    color: Theme.text;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.type-title;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    accessible-role: text;
+                    accessible-label: self.text;
+                }
+
+                Text {
+                    text: root.total-count == 0 ? "Boot a simulator or add one." : "Try another name or filter.";
+                    color: Theme.text-muted;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.type-caption;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+
+        if root.devices.length > 0 : ScrollView {
+            vertical-stretch: 1;
+
+            VerticalLayout {
+                spacing: Theme.space-16;
+
+                for device in root.devices : DeviceCard {
+                    name: device.name;
+                    caption: device.caption;
+                    state: device.state;
+                    selected: device.id == root.selected-id;
+                    clicked => {
+                        root.selected-id = device.id;
+                        root.device-selected(device.id);
+                    }
+                }
+            }
+        }
+
+        Key {
+            height: 64px;
+            label: "+ New device";
+            hint: "⌘N";
+            primary: true;
+            clicked => { root.new-device(); }
+        }
+    }
+}

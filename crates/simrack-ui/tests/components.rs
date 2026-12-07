@@ -121,3 +121,14 @@ fn pill_and_device_card_use_accessible_actions() {
         .invoke_accessible_default_action();
     assert_eq!(card.get_clicks(), 1);
 }
+
+#[test]
+fn sidebar_empty_state_is_visible() {
+    i_slint_backend_testing::init_no_event_loop();
+    let sidebar = simrack_ui::SidebarProbe::new().unwrap();
+    sidebar.show().unwrap();
+
+    ElementHandle::find_by_accessible_label(&sidebar, "No devices yet")
+        .next()
+        .expect("the empty state has an accessible label");
+}

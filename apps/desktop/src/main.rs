@@ -1,23 +1,25 @@
 //! SimRack desktop application: window, tokio bridge, config and theme.
 
-mod ui {
-    #![allow(clippy::all, clippy::unwrap_used, clippy::expect_used)]
-    slint::include_modules!();
-}
-
 mod config;
 mod logging;
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use simrack_core::{Device, DeviceProvider, RefreshEngine, SimError, Store};
 use simrack_proc::RealRunner;
+use simrack_ui::sidebar::{SidebarFilter, SidebarModel};
+use simrack_ui::MainWindow;
 use slint::ComponentHandle;
 use tokio::sync::watch;
 
 use crate::config::{resolve_dark, AppPaths, Config};
-use crate::ui::MainWindow;
+
+thread_local! {
+    static SIDEBAR: Rc<RefCell<SidebarModel>> = Rc::new(RefCell::new(SidebarModel::new()));
+}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let started = Instant::now();
@@ -55,6 +57,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui = MainWindow::new()?;
     ui.set_dark(dark);
     ui.set_status_text("Loading devices…".into());
+    ui.set_device_rows(SIDEBAR.with(|model| model.borrow().model()));
+    ui.on_search_changed(|query| {
+        SIDEBAR.with(|model| model.borrow_mut().set_query(&query));
+    });
+    ui.on_filter_changed(|filter| {
+        SIDEBAR.with(|model| {
+            model
+                .borrow_mut()
+                .set_filter(SidebarFilter::from_index(filter));
+        });
+    });
+    ui.on_device_selected(|id| {
+        SIDEBAR.with(|model| model.borrow_mut().select(&id));
+    });
+    ui.on_new_device(|| {
+        tracing::debug!("new device requested (wizard lands in M5)");
+    });
 
     let weak = ui.as_weak();
     runtime.spawn(drive_ui(updates, weak, started));
@@ -133,10 +152,9 @@ fn update_ui(ui: &MainWindow, devices: &[Device]) {
         .into(),
     );
 
-    let text = devices
-        .iter()
-        .map(|device| format!("{} · {} · {}", device.name, device.platform, device.state))
-        .collect::<Vec<_>>()
-        .join("\n");
-    ui.set_devices_text(text.into());
+    SIDEBAR.with(|model| {
+        let mut model = model.borrow_mut();
+        model.set_devices(devices);
+        ui.set_selected_id(model.selected_id().unwrap_or_default().into());
+    });
 }

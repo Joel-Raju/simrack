@@ -1,0 +1,81 @@
+import { Theme } from "theme.slint";
+import { DeviceRow } from "types.slint";
+import { Sidebar } from "sidebar.slint";
+
+export component MainWindow inherits Window {
+    title: "SimRack";
+    preferred-width: 1200px;
+    preferred-height: 760px;
+    min-width: 960px;
+    min-height: 600px;
+    background: Theme.canvas;
+
+    // The Rust side sets this once from the config + OS appearance.
+    in-out property <bool> dark <=> Theme.dark;
+
+    in property <[DeviceRow]> device-rows: [];
+    in property <int> device-count: 0;
+    in property <string> status-text: "Starting…";
+
+    in-out property <string> selected-id: "";
+    in-out property <string> search-query: "";
+    in-out property <int> filter: 0;
+
+    callback search-changed(string);
+    callback filter-changed(int);
+    callback device-selected(string);
+    callback new-device();
+
+    HorizontalLayout {
+        padding: Theme.space-28;
+        spacing: Theme.space-28;
+
+        Sidebar {
+            devices: root.device-rows;
+            total-count: root.device-count;
+            selected-id: root.selected-id;
+            query: root.search-query;
+            filter: root.filter;
+            device-selected(id) => {
+                root.selected-id = id;
+                root.device-selected(id);
+            }
+            query-changed(value) => {
+                root.search-query = value;
+                root.search-changed(value);
+            }
+            filter-changed(value) => {
+                root.filter = value;
+                root.filter-changed(value);
+            }
+            new-device => { root.new-device(); }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            background: transparent;
+
+            VerticalLayout {
+                alignment: center;
+                spacing: Theme.space-12;
+
+                Text {
+                    text: root.device-count == 0 ? "No device selected" : "Select a device";
+                    color: Theme.text;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.type-title;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+
+                Text {
+                    text: root.status-text;
+                    color: Theme.text-muted;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.type-mono-value;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+}
