@@ -4,6 +4,7 @@ mod dispatch;
 mod domain;
 mod error;
 mod provider;
+mod refresh;
 mod store;
 
 pub use dispatch::{Action, Command, Dispatcher, Event};
@@ -12,4 +13,5 @@ pub use domain::{
 };
 pub use error::SimError;
 pub use provider::DeviceProvider;
+pub use refresh::{Handle, RefreshConfig, RefreshEngine};
 pub use store::{Diff, Store};

@@ -8,5 +8,9 @@ publish = false
 
 [dependencies]
 async-trait = "0.1"
+notify = "9"
 thiserror = "2"
-tokio = { version = "1", features = ["sync", "rt", "macros"] }
+tokio = { version = "1", features = ["sync", "rt", "macros", "time"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
