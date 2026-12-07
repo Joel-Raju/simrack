@@ -1,0 +1,7 @@
+== avdmanager delete avd -n SimRack_M008 ==
+AVD 'SimRack_M008' deleted.
+== emulator -list-avds after delete ==
+Clover_Mini_2nd_gen
+Clover_Station_Solo
+Pixel_3a_-_Android_9
+Pixel_9a

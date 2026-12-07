@@ -11,7 +11,7 @@ JSON schema for `list --json` documented in `docs/cli-schema.md`: array of `{id,
 
 ### M2-02 `simrack doctor` and shared env check (P0)
 **Goal:** one environment check used by the CLI and later the Env screen.
-**Details:** `simrack-core::env::check()` returns a list of `{id, title, status: Ready|Missing|Optional|Warning, detail, fix}` for: Xcode (+ license accepted via `xcodebuild -license check`), command line tools (`xcrun simctl help` responds), iOS runtime installed, Android SDK, emulator, platform tools, Java, Accessibility access (`Optional`, check stub returns Unknown until M5-04). `doctor` prints a table/`--json`; exit 0 if all required are Ready, else 3.
+**Details:** `simrack-core::env::check()` returns a list of `{id, title, status: Ready|Missing|Optional|Warning, detail, fix}` for: Xcode (+ license accepted via `xcodebuild -license check`), command line tools (`xcrun simctl help` responds), iOS runtime installed, Android SDK, emulator, platform tools, Java (17+; 25 tested in M0-08), Accessibility access (`Optional`, check stub returns Unknown until M5-04). Note that `sdkmanager` is deprecated in current SDKs (`android sdk` replacement). `doctor` prints a table/`--json`; exit 0 if all required are Ready, else 3.
 **Tests:** table-driven with FakeRunner and temp SDK dirs for each status; JSON shape stable.
 **Gate (AUTO):** `cargo test -p simrack-core env` · `cargo test -p simrack-cli doctor` · `just verify`. **[HUMAN]** run `cargo run -p simrack-cli -- doctor` on the dev Mac; output must match reality.
 **Commit:** `feat(cli): doctor command and shared env check`

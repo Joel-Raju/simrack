@@ -45,14 +45,14 @@ Outcome: `simrack-core`, `simrack-ios`, `simrack-android` can list devices and r
 
 ### M1-07 Android: config.ini editor (P0)
 **Goal:** safely edit AVD resources.
-**Details:** `ConfigIni` preserves comments, order and unknown keys; typed setters for `hw.ramSize`, `disk.dataPartition.size`, `hw.cpu.ncore`, `vm.heapSize`, `hw.camera.back/front`; validation per the skill's limits (inputs: host RAM and free disk injected for testability); atomic write (temp file + rename); returns `needs_cold_boot = true`.
-**Tests:** roundtrip equality for fixtures when nothing changes; unknown keys preserved; each setter rejects out-of-range values; atomic write leaves the original intact on failure (simulate by read-only dir).
+**Details:** `ConfigIni` preserves comments, order and unknown keys; typed setters for `hw.ramSize`, `disk.dataPartition.size`, `hw.cpu.ncore`, `vm.heapSize`, `hw.camera.back/front`; validation per the skill's limits (inputs: host RAM and free disk injected for testability); atomic write (temp file + rename). RAM/core/heap return `needs_cold_boot = true`; `disk.dataPartition.size` returns `needs_wipe = true` (M0-08 — a cold boot does not resize data). Preserve the existing value format (`2G`, `10G`) and provide a read-back helper; the emulator may raise RAM to a minimum.
+**Tests:** roundtrip equality for fixtures when nothing changes; unknown keys preserved; each setter rejects out-of-range values; atomic write leaves the original intact on failure (simulate by read-only dir); disk edit sets `needs_wipe`, not just cold boot.
 **Gate (AUTO):** `cargo test -p simrack-android config` · `just verify`.
 **Commit:** `feat(android): comment-preserving avd config editor`
 
 ### M1-08 Android: lifecycle (P0)
 **Goal:** boot, shutdown, restart, wipe, delete, create.
-**Details:** boot = `spawn_detached(emulator -avd <name> [-no-snapshot] [-no-window])`, then poll `adb devices` until the serial appears and `sys.boot_completed` is `1` (timeout 120 s, cancellable). Shutdown = `adb -s <serial> emu kill` and wait for disappearance. Restart = shutdown + boot. Wipe = ensure stopped, boot with `-wipe-data`. Delete = `avdmanager delete avd -n`. Create = `avdmanager create avd -n <name> -k <image> -d <device>` with stdin `no\n`. Validate AVD names with `^[A-Za-z0-9._-]+$`.
+**Details:** boot = `spawn_detached(emulator -avd <name> [-no-snapshot] [-no-window])`, then poll `adb devices` until the serial appears and `sys.boot_completed` is `1` (timeout 120 s, cancellable). A headless (`-no-window`) boot has no Android Rotate capability; reflect that in the capability set. Shutdown = `adb -s <serial> emu kill` and wait for disappearance. Restart = shutdown + boot. Wipe = ensure stopped, boot with `-wipe-data`. Delete = `avdmanager delete avd -n`. Create = `avdmanager create avd -n <name> -k <image> -d <device>` with stdin `no\n`. Validate AVD names with `^[A-Za-z0-9._-]+$`.
 **Tests:** FakeRunner asserts arg arrays and order; boot completes only after `boot_completed=1`; timeout path returns `Timeout`; hostile names rejected before any command.
 **Gate (AUTO):** `cargo test -p simrack-android lifecycle` · `just verify`. Optional **[HUMAN]**: `just it-android` boots and kills a real emulator.
 **Commit:** `feat(android): emulator lifecycle actions`

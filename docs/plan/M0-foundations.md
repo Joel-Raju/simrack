@@ -71,5 +71,5 @@ Write `docs/decisions/0003-ios-rotation.md` with a results table, the shell/Appl
 **Goal:** confirm console commands and AVD config behavior on a real emulator.
 **Details:** with one AVD, verify and record outputs for: `adb devices`, `adb -s <serial> emu avd name`, `emu rotate`, `emu geo fix <lon> <lat>`, `emu kill`, `exec-out screencap -p`, `screenrecord` + SIGINT + `pull`, editing `hw.ramSize` / `disk.dataPartition.size` in `config.ini` then cold boot (`-no-snapshot`) and confirming via `adb shell cat /proc/meminfo`, and `emulator -wipe-data`. Note any differences from the `android-tools-adapter` skill and update the skill if reality differs. Save raw outputs under `crates/simrack-android/tests/fixtures/` (use the `fixture-recorder` skill).
 Write `docs/decisions/0004-android-control.md` (commands confirmed, quirks, minimum emulator version).
-**Gate (FILE + HUMAN):** ADR + fixtures committed; human confirms the emulator was available and results are real.
+**Gate (FILE + HUMAN):** ADR + fixtures committed; human confirms the emulator was available and results are real. ADR 0004 records the windowed-rotate vs headless, device-side screenrecord stop, and disk-resize/wipe quirks; the disposable AVD was deleted. Approve before M1.
 **Commit:** `docs: ADR 0004 android control (+fixtures)`

@@ -1,0 +1,15 @@
+== cold boot with hw.ramSize=3G, disk=12G ==
+serial: emulator-5554
+SimRack_M008
+OK
+--- emulator log RAM lines ---
+INFO         | Boot completed in 15477 ms
+--- /proc/meminfo ---
+MemTotal:        3046940 kB
+MemFree:          926360 kB
+MemAvailable:    2030676 kB
+--- /data ---
+Filesystem       Size Used Avail Use% Mounted on
+/dev/block/dm-53  10G 1.7G  7.8G  19% /data/user/0
+--- props ---
+SimRack_M008

@@ -1,0 +1,16 @@
+== screenrecord start ==
+sending SIGINT to host adb pid 69202
+host adb exit: 0
+== device file ==
+-rw-rw---- 1 u0_a208 media_rw 784784 2026-12-06 20:50 /sdcard/simrack-m008.mp4
+== pull ==
+/sdcard/simrack-m008.mp4: 1 file pulled, 0 skipped. 60.9 MB/s (784784 bytes in 0.012s)
+== rm ==
+== pulled file ==
+-rw-r--r--@ 1 joelraju  wheel   766K Dec  6 21:50 /tmp/m008-screenrecord.mp4
+/tmp/m008-screenrecord.mp4: ISO Media, MP4 v2 [ISO 14496-14]
+
+QUIRK: `kill -INT` on the host `adb shell screenrecord` process returned 0 but did
+not stop the device-side recorder; the shell waited. Stopping the device process
+(`adb shell pidof screenrecord` -> `adb shell kill -INT <pid>`) produced a valid
+MP4. A `--time-limit` fallback is also available. Limit ~3 minutes.

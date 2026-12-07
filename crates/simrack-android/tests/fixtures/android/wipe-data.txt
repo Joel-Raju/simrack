@@ -1,0 +1,13 @@
+== emulator -avd SimRack_M008 -wipe-data (cold boot) ==
+serial: emulator-5554
+SimRack_M008
+OK
+INFO         | Boot completed in 25849 ms
+--- /proc/meminfo ---
+MemTotal:        3046940 kB
+MemFree:          144284 kB
+--- /data ---
+Filesystem       Size Used Avail Use% Mounted on
+/dev/block/dm-53  12G 639M   11G   6% /data/user/0
+--- setup marker ---
+1

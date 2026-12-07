@@ -32,7 +32,7 @@ Outcome: a new user can go from nothing to a running device inside SimRack. Skil
 **Commit:** `feat(desktop): first-run onboarding`
 
 ### M5-06 Android resources in the console (P0)
-**Details:** for Android devices only, a Resources card: RAM and storage sliders (and cores/heap in an "Advanced" disclosure) writing `config.ini` through `ConfigIni`; show "Applies on next cold boot"; the "Cold boot with changes" key restarts with `-no-snapshot`. Hidden entirely for iOS.
-**Tests:** validation limits, writes only changed keys, needs-cold-boot flag, hidden for iOS (capability gating).
+**Details:** for Android devices only, a Resources card: RAM and storage sliders (and cores/heap in an "Advanced" disclosure) writing `config.ini` through `ConfigIni`; RAM applies on the next cold boot, but **disk size only changes after `-wipe-data`** (M0-08) — warn that it erases app data and require confirmation. Show `needs_cold_boot`/`needs_wipe`; the "Cold boot with changes" key restarts with `-no-snapshot`. Read back the effective RAM from `/proc/meminfo`; the emulator may enforce a higher minimum (2G became 2560 MB). Hidden entirely for iOS.
+**Tests:** validation limits, writes only changed keys, needs-cold-boot vs needs-wipe flags, hidden for iOS (capability gating), disk-wipe warning.
 **Gate (AUTO):** `cargo test resources` · `just verify`. **[HUMAN]** change RAM, cold boot, confirm in `adb shell cat /proc/meminfo`.
 **Commit:** `feat: android resource editing in the console`

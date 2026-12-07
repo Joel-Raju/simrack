@@ -41,10 +41,10 @@ Return `Option<PathBuf>` per tool. Missing tools produce `SimError::ToolMissing 
 | List devices | `adb devices -l` |
 | Emulator name | `adb -s <serial> emu avd name` |
 | Kill | `adb -s <serial> emu kill` |
-| Rotate | `adb -s <serial> emu rotate` |
+| Rotate | `adb -s <serial> emu rotate` — windowed emulator only; headless `-no-window` does not apply |
 | Location | `adb -s <serial> emu geo fix <lon> <lat>` — **longitude first** |
 | Screenshot | `adb -s <serial> exec-out screencap -p` → capture bytes in Rust, write the PNG |
-| Record | `adb -s <serial> shell screenrecord /sdcard/simrack-<ts>.mp4`, stop with SIGINT, then `adb pull` and `adb shell rm` |
+| Record | `adb -s <serial> shell screenrecord /sdcard/simrack-<ts>.mp4`; stop with SIGINT to the **device-side** screenrecord process, then `adb pull` and `adb shell rm` |
 | Boot | `emulator -avd <name> [-no-snapshot] [-no-window]` via `spawn_detached` |
 | Wipe | stop, then `emulator -avd <name> -wipe-data` |
 | Create | `avdmanager create avd -n <name> -k <image> -d <device>` with stdin `no\n` |
@@ -59,11 +59,13 @@ Return `Option<PathBuf>` per tool. Missing tools produce `SimError::ToolMissing 
 - **AVD names:** accept only `^[A-Za-z0-9._-]+$`. Reject before any command runs.
 - **Boot completion:** poll `adb devices` until the serial appears, then poll `adb -s <serial> shell getprop sys.boot_completed` until `1`. Timeout 120 s, cancellable. A serial listed as `offline` means `Booting`, not `Booted`.
 - **`geo fix`:** longitude before latitude. Add an explicit test for the order.
-- **Screenrecord limit:** approximately 3 minutes. Notify the user; do not silently restart.
+- **Rotation needs a window.** `-no-window` returns `OK` but `mCurrentOrientation` stays 0 (M0-08). Verify with `dumpsys display`; screenshot dimensions are not an orientation oracle. A headless device has no Rotate capability; disable it with a reason.
+- **Screenrecord stop:** SIGINT to the host `adb` process does **not** stop the device-side recorder (M0-08). Use `adb shell pidof screenrecord` + `adb shell kill -INT <pid>`, or `--time-limit`; then pull and rm. Notify the user about the ~3-minute limit.
 - **`exec-out`:** read raw bytes from stdout. Never use shell redirection.
 - **Shutdown:** `emu kill`, then wait for the serial to disappear.
 - **Wipe/delete:** ensure the emulator is stopped first.
 - **Licenses:** **never auto-accept.** Show the text, require an explicit click, and only then write acceptance to stdin. Do not accept during fixture recording.
+- **Tool paths:** `emulator`, `avdmanager` and `sdkmanager` may live under `$ANDROID_HOME` and not be on `PATH`; discover them. `sdkmanager` is deprecated in current SDKs (`android sdk` is the replacement) — isolate it. Java 17+ is expected; Java 25 worked in M0-08.
 
 ## config.ini
 
@@ -71,7 +73,9 @@ Return `Option<PathBuf>` per tool. Missing tools produce `SimError::ToolMissing 
 - Typed setters for `hw.ramSize`, `disk.dataPartition.size`, `hw.cpu.ncore`, `vm.heapSize`, `hw.camera.back`, `hw.camera.front`.
 - Validate against host RAM and free disk (inject both for tests).
 - Write atomically: temp file in the same directory, then rename.
-- After changing resources, return `needs_cold_boot = true` and offer a cold boot with `-no-snapshot`.
+- After changing RAM, return `needs_cold_boot = true`. After changing `disk.dataPartition.size`, return `needs_wipe = true` — a cold boot does **not** resize the data partition (M0-08); wiping erases app data and must be confirmed.
+- The emulator may raise `hw.ramSize` to a minimum (2G became 2560 MB in M0-08). Read back `/proc/meminfo` for the effective value.
+- Preserve the existing value format (`2G`, `10G`) when rewriting.
 
 ## Catalog
 
@@ -85,5 +89,6 @@ Return `Option<PathBuf>` per tool. Missing tools produce `SimError::ToolMissing 
 - `FakeRunner` asserts exact args and order for every action.
 - Boot completes only after `boot_completed=1`; timeout returns `Timeout`.
 - Hostile names rejected before any command.
-- Config roundtrip preserves everything when nothing changes; each setter rejects out-of-range values.
+- Config roundtrip preserves everything when nothing changes; each setter rejects out-of-range values; disk edits require the wipe flag.
+- Headless boot marks Rotate unavailable; screenrecord stop targets the device process.
 - Real-emulator tests are `#[ignore]` and run via `just it-android`.

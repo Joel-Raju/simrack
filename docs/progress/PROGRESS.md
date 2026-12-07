@@ -12,7 +12,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M0-05 Spike: Slint tactile controls and shadows (P0 ·HUMAN gate) | done | 246da05 | Skia + Slint 1.18.1 accepted; 128 MB RSS, 0.0% CPU, 286–292 ms startup, 12 MB LTO binary; FemtoVG 1.18.1 120 MB/424–492 ms; Skia on 1.19.1 build failed (bindgen/syn) → pinned 1.18.1; ADR 0002/0006 accepted; tray visual at M6-02 |
 | M0-06 ToolRunner and process crate (P0) | done | caa7cf7 | `cargo test -p simrack-proc` 8 passed · `just verify` exit 0 (fmt/clippy/deny) · `cargo xtask tokens --check` ok |
 | M0-07 Spike: iOS rotation, shell and Apple Events (P0 ·HUMAN gate) | done | 0724cb6 | P1 opt-in accepted; visual rotation confirmed via DeviceHub Cmd+←/→; focus theft; 295–357 ms host overhead; no Rotate menu; multi-device titles non-unique; `sh` absent, one-shot `launchctl` works; ADR 0003 accepted |
-| M0-08 Spike: Android emulator control (P0 ·HUMAN gate) | todo | | |
+| M0-08 Spike: Android emulator control (P0 ·HUMAN gate) | in-progress | — | emulator 37.2.13/adb 37.0.1 API36 arm64; windowed rotate 0→3, headless 0; screenrecord host SIGINT fails, device SIGINT works; RAM 3G applied on cold boot, disk 12G only after wipe; AVD deleted; fixtures + ADR 0004 proposed; human confirm |
 | M1-01 Domain model and errors (P0) | todo | | |
 | M1-02 State store and diffing (P0) | todo | | |
 | M1-03 iOS: list devices, runtimes, device types (P0) | todo | | |
@@ -93,7 +93,8 @@ Do not start a task before these inputs exist.
 | M9-05 | all P0 tasks |
 
 ## Blocked
-(none)
+
+- **M0-08 (HUMAN).** The emulator run and fixtures are complete on a disposable AVD. Confirm the results are real and approve ADR 0004; note the headless-rotate, device-side screenrecord stop, and disk-resize/wipe quirks. Do not mark M0-08 done until the human replies.
 
 ## Notes for next session
 
@@ -102,6 +103,7 @@ Do not start a task before these inputs exist.
 - Toolchain bumped to Rust 1.96.0 in M0-05: Slint 1.19.1's dependency graph requires it. Slint is now pinned to 1.19.1.
 - All design decisions in `design.md` §10 are resolved: Cloud contrast, focus ring, Night gradient, icons, primary key, search/palette.
 - License: SimRack MIT + Slint Royalty-free 2.0 (ADR 0001). M0-03 still needs the exact `cargo metadata` SPDX expression, `cargo deny check licenses`, and the human sign-off.
+- M0-08 spike: `crates/simrack-android/tests/fixtures/android/`; ADR 0004 proposes confirmation with quirks: headless rotate unavailable, screenrecord must be stopped on-device, disk resize requires `-wipe-data`.
 - M0-07 accepted: iOS rotate is **P1 opt-in** via DeviceHub Cmd+←/→, with an Accessibility explainer and focus-theft warning. No Rotate menu; multi-device targeting and final latency are M4-03 items. No interactive iOS shell: one-shot `simctl spawn` only.
 - M0-07 spike: `spikes/ios-rotate/`; the rotation keys are Cmd+←/→ (no menu item in DeviceHub 27).
 - M0-05 accepted: Skia + Slint 1.18.1, layered drop for raised, native inner shadows for inset; budgets 150 MB / 700 ms (ADR 0002). Tray is the built-in `SystemTrayIcon` (ADR 0006); visual check at M6-02.

@@ -1,0 +1,17 @@
+== windowed emulator ==
+serial: emulator-5554
+SimRack_M008
+OK
+accelerometer_rotation: 1
+user_rotation: 0
+    mCurrentOrientation=0
+/tmp/m008-win-before.png: PNG image data, 1080 x 2424, 8-bit/color RGBA, non-interlaced
+  pixelWidth: 1080
+  pixelHeight: 2424
+== rotate ==
+OK
+user_rotation: 0
+    mCurrentOrientation=3
+/tmp/m008-win-after.png: PNG image data, 1080 x 2424, 8-bit/color RGBA, non-interlaced
+  pixelWidth: 1080
+  pixelHeight: 2424

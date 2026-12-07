@@ -1,0 +1,2 @@
+== adb -s emulator-5554 emu rotate ==
+OK

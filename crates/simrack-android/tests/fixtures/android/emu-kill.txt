@@ -1,0 +1,6 @@
+== adb -s emulator-5554 emu kill ==
+OK: killing emulator, bye bye
+OK
+serial disappeared after 3s
+List of devices attached
+

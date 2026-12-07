@@ -1,0 +1,11 @@
+screencap before:
+/tmp/m008-before.png: PNG image data, 1080 x 2424, 8-bit/color RGBA, non-interlaced
+  pixelWidth: 1080
+  pixelHeight: 2424
+screencap after:
+/tmp/m008-after.png: PNG image data, 1080 x 2424, 8-bit/color RGBA, non-interlaced
+  pixelWidth: 1080
+  pixelHeight: 2424
+sizes:
+1.3M /tmp/m008-after.png
+1.3M /tmp/m008-before.png

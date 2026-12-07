@@ -1,0 +1,16 @@
+== before ==
+accelerometer_rotation: 1
+user_rotation: 0
+    mCurrentOrientation=0
+== disable auto-rotate ==
+OK
+user_rotation after emu rotate: 0
+    mCurrentOrientation=0
+/tmp/m008-rot2.png: PNG image data, 1080 x 2424, 8-bit/color RGBA, non-interlaced
+  pixelWidth: 1080
+  pixelHeight: 2424
+== force user_rotation 1 ==
+    mCurrentOrientation=0
+/tmp/m008-rot3.png: PNG image data, 1080 x 2424, 8-bit/color RGBA, non-interlaced
+  pixelWidth: 1080
+  pixelHeight: 2424

@@ -1,0 +1,2 @@
+== adb -s emulator-5554 emu geo fix -122.4194 37.7749 ==
+OK
