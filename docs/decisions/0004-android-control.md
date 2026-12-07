@@ -1,6 +1,6 @@
 # 0004 — Android emulator control
 
-- **Status:** proposed (M0-08 human gate; fixture-backed results)
+- **Status:** accepted (human-approved 2026-12-06; fixtures recorded)
 - **Date:** 2026-12-06
 - **Task:** M0-08
 - **Deciders:** human, agent
@@ -72,4 +72,4 @@ Boot times: headless 26.2 s, windowed 18.0 s, cold 3G 15.5 s, wipe-data 25.8 s.
 
 ## Human gate
 
-Confirm the emulator was available and the results are real. Approve ADR 0004 (or flag a command that needs another run). The raw fixture files are redacted; home paths are `<HOME>`.
+Approved on 2026-12-06: the emulator was available and the fixture-backed results are real. The disposable AVD was deleted; no user AVD was modified. The headless-rotate, device-side screenrecord stop, and disk-resize/wipe quirks are accepted.
