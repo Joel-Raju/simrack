@@ -1,6 +1,8 @@
 import { Theme } from "theme.slint";
-import { DeviceRow } from "types.slint";
+import { ConsoleKey, DeviceRow } from "types.slint";
+import { Console } from "console.slint";
 import { Sidebar } from "sidebar.slint";
+import { ScrollView } from "std-widgets.slint";
 
 export component MainWindow inherits Window {
     title: "SimRack";
@@ -16,6 +18,10 @@ export component MainWindow inherits Window {
     in property <[DeviceRow]> device-rows: [];
     in property <int> device-count: 0;
     in property <string> status-text: "Starting…";
+    in property <[ConsoleKey]> console-keys: [];
+    in property <string> console-eyebrow: "";
+    in property <string> console-name: "";
+    in property <string> console-caption: "";
 
     in-out property <string> selected-id: "";
     in-out property <string> search-query: "";
@@ -25,6 +31,7 @@ export component MainWindow inherits Window {
     callback filter-changed(int);
     callback device-selected(string);
     callback new-device();
+    callback console-action(string);
 
     HorizontalLayout {
         padding: Theme.space-28;
@@ -51,7 +58,7 @@ export component MainWindow inherits Window {
             new-device => { root.new-device(); }
         }
 
-        Rectangle {
+        if root.selected-id == "" : Rectangle {
             horizontal-stretch: 1;
             background: transparent;
 
@@ -75,6 +82,22 @@ export component MainWindow inherits Window {
                     font-size: Theme.type-mono-value;
                     horizontal-alignment: center;
                 }
+            }
+        }
+
+        if root.selected-id != "" : ScrollView {
+            horizontal-stretch: 1;
+            vertical-stretch: 1;
+
+            Console {
+                width: 100%;
+                horizontal-stretch: 1;
+                window-width: root.width;
+                keys: root.console-keys;
+                eyebrow: root.console-eyebrow;
+                name: root.console-name;
+                caption: root.console-caption;
+                action(id) => { root.console-action(id); }
             }
         }
     }

@@ -9,9 +9,9 @@ import {
 import { GalleryWindow } from "gallery.slint";
 import { MainWindow } from "main_window.slint";
 import { Sidebar } from "sidebar.slint";
-import { DeviceRow } from "types.slint";
+import { ConsoleKey, DeviceRow } from "types.slint";
 
-export { DeviceRow, GalleryWindow, FocusOrderProbe, MainWindow }
+export { DeviceRow, ConsoleKey, GalleryWindow, FocusOrderProbe, MainWindow }
 
 export component SidebarProbe inherits Window {
     in property <[DeviceRow]> devices: [];

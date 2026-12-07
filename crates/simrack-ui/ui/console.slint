@@ -1,0 +1,67 @@
+import { Theme } from "theme.slint";
+import { ConsoleKey } from "types.slint";
+import { Card, DisplayPanel, Key } from "components/components.slint";
+
+export component Console inherits Rectangle {
+    in property <[ConsoleKey]> keys: [];
+    in property <string> eyebrow: "";
+    in property <string> name: "";
+    in property <string> caption: "";
+    in property <length> window-width: 1200px;
+    callback action(string);
+
+    background: transparent;
+
+    VerticalLayout {
+        spacing: Theme.space-22;
+
+        DisplayPanel {
+            eyebrow: root.eyebrow;
+            name: root.name;
+            caption: root.caption;
+        }
+
+        GridLayout {
+            spacing: Theme.space-20;
+
+            for index in root.keys.length : Key {
+                row: root.window-width < 1080px ? index : index / 3;
+                col: root.window-width < 1080px ? 0 : Math.mod(index, 3);
+                width: root.window-width < 1080px ? root.width : (root.width - 40px) / 3;
+                label: root.keys[index].label;
+                hint: root.keys[index].hint;
+                enabled: root.keys[index].enabled;
+                disabled-reason: root.keys[index].reason;
+                primary: root.keys[index].primary;
+                destructive: root.keys[index].destructive;
+                clicked => { root.action(root.keys[index].id); }
+            }
+        }
+
+        if root.window-width < 1080px : VerticalLayout {
+            spacing: Theme.space-22;
+            Card {
+                title: "Location";
+                body: "Saved spots and coordinate controls arrive in M4.";
+            }
+            Card {
+                title: "Appearance";
+                body: "Light / dark and status-bar controls arrive in M4.";
+            }
+        }
+
+        if root.window-width >= 1080px : HorizontalLayout {
+            spacing: Theme.space-22;
+            Card {
+                horizontal-stretch: 1;
+                title: "Location";
+                body: "Saved spots and coordinate controls arrive in M4.";
+            }
+            Card {
+                horizontal-stretch: 1;
+                title: "Appearance";
+                body: "Light / dark and status-bar controls arrive in M4.";
+            }
+        }
+    }
+}

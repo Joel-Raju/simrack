@@ -5,6 +5,7 @@ mod ui {
     slint::include_modules!();
 }
 
+pub mod console;
 pub mod sidebar;
 
 pub use ui::*;

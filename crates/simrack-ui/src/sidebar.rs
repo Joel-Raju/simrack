@@ -88,6 +88,14 @@ impl SidebarModel {
         self.selected.as_ref().map(ToString::to_string)
     }
 
+    pub fn selected_device(&self) -> Option<Device> {
+        let selected = self.selected.as_ref()?;
+        self.devices
+            .iter()
+            .find(|device| &device.id == selected)
+            .cloned()
+    }
+
     pub fn set_devices(&mut self, devices: &[Device]) {
         self.devices = devices.to_vec();
         if let Some(selected) = &self.selected {

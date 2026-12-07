@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use simrack_core::{Device, DeviceProvider, RefreshEngine, SimError, Store};
 use simrack_proc::RealRunner;
+use simrack_ui::console::{console_capabilities, ConsoleModel};
 use simrack_ui::sidebar::{SidebarFilter, SidebarModel};
 use simrack_ui::MainWindow;
 use slint::ComponentHandle;
@@ -19,6 +20,7 @@ use crate::config::{resolve_dark, AppPaths, Config};
 
 thread_local! {
     static SIDEBAR: Rc<RefCell<SidebarModel>> = Rc::new(RefCell::new(SidebarModel::new()));
+    static CONSOLE: Rc<RefCell<ConsoleModel>> = Rc::new(RefCell::new(ConsoleModel::new()));
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -58,6 +60,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.set_dark(dark);
     ui.set_status_text("Loading devices…".into());
     ui.set_device_rows(SIDEBAR.with(|model| model.borrow().model()));
+    ui.set_console_keys(CONSOLE.with(|model| model.borrow().model()));
     ui.on_search_changed(|query| {
         SIDEBAR.with(|model| model.borrow_mut().set_query(&query));
     });
@@ -68,11 +71,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .set_filter(SidebarFilter::from_index(filter));
         });
     });
-    ui.on_device_selected(|id| {
+    let weak = ui.as_weak();
+    ui.on_device_selected(move |id| {
         SIDEBAR.with(|model| model.borrow_mut().select(&id));
+        if let Some(ui) = weak.upgrade() {
+            refresh_console(&ui);
+        }
     });
     ui.on_new_device(|| {
         tracing::debug!("new device requested (wizard lands in M5)");
+    });
+    ui.on_console_action(|id| {
+        tracing::debug!(action = %id, "console action requested (wired in M3-05)");
     });
 
     let weak = ui.as_weak();
@@ -156,5 +166,22 @@ fn update_ui(ui: &MainWindow, devices: &[Device]) {
         let mut model = model.borrow_mut();
         model.set_devices(devices);
         ui.set_selected_id(model.selected_id().unwrap_or_default().into());
+    });
+    refresh_console(ui);
+}
+
+fn refresh_console(ui: &MainWindow) {
+    let selected = SIDEBAR.with(|model| model.borrow().selected_device());
+    let capabilities = selected
+        .as_ref()
+        .map(|device| console_capabilities(device.platform))
+        .unwrap_or_default();
+
+    CONSOLE.with(|console| {
+        let mut console = console.borrow_mut();
+        console.update(selected.as_ref(), &capabilities);
+        ui.set_console_eyebrow(console.eyebrow().into());
+        ui.set_console_name(console.name().into());
+        ui.set_console_caption(console.caption().into());
     });
 }
