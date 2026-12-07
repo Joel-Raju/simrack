@@ -25,3 +25,22 @@ jobs:
         with:
           tool: just@1.59.0,cargo-deny@0.21.0
       - run: just verify
+
+  perf:
+    runs-on: macos-latest
+    # Report-only through 2026-12-14 (one week), then remove
+    # continue-on-error to make the budgets blocking.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.96.0
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just@1.59.0
+      - run: just perf
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-report
+          path: target/perf/report.json

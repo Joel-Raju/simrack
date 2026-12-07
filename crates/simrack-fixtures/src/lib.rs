@@ -34,14 +34,21 @@ pub struct FakeProvider {
 impl FakeProvider {
     /// Load the committed fixture and split it into one provider per platform.
     pub fn load() -> Result<(Self, Self), SimError> {
+        if let Some(count) = std::env::var("SIMRACK_FAKE_DEVICES")
+            .ok()
+            .and_then(|value| value.parse::<usize>().ok())
+            .filter(|count| *count > 0)
+        {
+            return Self::synthetic(count);
+        }
+
         let records: Vec<FixtureDevice> = serde_json::from_str(FIXTURE)
             .map_err(|error| SimError::Parse(format!("fake devices fixture: {error}")))?;
 
-        let mut ios = Vec::new();
-        let mut android = Vec::new();
+        let mut devices = Vec::with_capacity(records.len());
         for record in records {
             let id: DeviceId = record.id.parse()?;
-            let device = Device {
+            devices.push(Device {
                 platform: id.platform(),
                 id,
                 name: record.name,
@@ -52,14 +59,45 @@ impl FakeProvider {
                 last_used: None,
                 pinned: record.pinned,
                 serial: None,
-            };
+            });
+        }
+
+        Ok(Self::split(devices))
+    }
+
+    /// Synthetic idle devices for performance runs. The count comes from
+    /// `SIMRACK_FAKE_DEVICES` so `just perf` can measure 5 and 20 devices.
+    fn synthetic(count: usize) -> Result<(Self, Self), SimError> {
+        let mut devices = Vec::with_capacity(count);
+        for index in 1..=count {
+            let name = format!("Perf_{index:02}");
+            devices.push(Device {
+                id: DeviceId::android(&name)?,
+                platform: Platform::Android,
+                name: format!("Perf {index:02}"),
+                os_version: "Android 16 (API 36)".to_string(),
+                model: "Pixel 9a".to_string(),
+                state: DeviceState::ShutDown,
+                disk_bytes: Some(8 * 1024 * 1024 * 1024),
+                last_used: None,
+                pinned: false,
+                serial: None,
+            });
+        }
+        Ok(Self::split(devices))
+    }
+
+    fn split(devices: Vec<Device>) -> (Self, Self) {
+        let mut ios = Vec::new();
+        let mut android = Vec::new();
+        for device in devices {
             match device.platform {
                 Platform::Ios => ios.push(device),
                 Platform::Android => android.push(device),
             }
         }
 
-        Ok((
+        (
             Self {
                 platform: Platform::Ios,
                 devices: Arc::new(Mutex::new(ios)),
@@ -68,7 +106,7 @@ impl FakeProvider {
                 platform: Platform::Android,
                 devices: Arc::new(Mutex::new(android)),
             },
-        ))
+        )
     }
 
     fn with_device(&self, id: &DeviceId, update: impl FnOnce(&mut Device)) -> Result<(), SimError> {

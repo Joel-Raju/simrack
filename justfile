@@ -28,7 +28,7 @@ fake:
     SIMRACK_FAKE=1 cargo run -p simrack-desktop
 
 perf:
-    @echo "perf budgets: implemented in M3-07"
+    ./scripts/perf/run.sh
 
 web:
     pnpm turbo run lint typecheck build

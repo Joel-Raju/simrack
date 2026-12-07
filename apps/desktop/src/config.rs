@@ -91,9 +91,13 @@ impl AppPaths {
             .map(|dirs| dirs.home_dir().to_path_buf())
             .unwrap_or_default();
 
+        let log_dir = std::env::var_os("SIMRACK_LOG_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("Library/Logs/SimRack"));
+
         Self {
             config_file: config_dir.join("config.toml"),
-            log_dir: home.join("Library/Logs/SimRack"),
+            log_dir,
         }
     }
 
