@@ -157,3 +157,47 @@ fn lifecycle_json_is_machine_readable() {
     assert_eq!(value["id"], "android:Pixel_9a");
     assert_eq!(value["action"], "boot");
 }
+
+#[test]
+fn doctor_table_lists_every_check() {
+    let output = stdout(simrack().arg("doctor"));
+
+    assert!(output.contains("STATUS"));
+    assert!(output.contains("Xcode"));
+    assert!(output.contains("Command line tools"));
+    assert!(output.contains("iOS runtime"));
+    assert!(output.contains("Android SDK"));
+    assert!(output.contains("Android emulator"));
+    assert!(output.contains("Platform tools"));
+    assert!(output.contains("Java (17+)"));
+    assert!(output.contains("Accessibility access"));
+    assert!(output.contains("Optional"));
+}
+
+#[test]
+fn doctor_json_matches_the_documented_shape() {
+    let output = stdout(simrack().args(["doctor", "--json"]));
+    let value: Value = serde_json::from_str(&output).expect("valid JSON");
+    let rows = value.as_array().expect("array of checks");
+
+    assert_eq!(rows.len(), 8);
+    for row in rows {
+        let object = row.as_object().expect("check object");
+        let keys: Vec<&str> = object.keys().map(String::as_str).collect();
+        assert_eq!(keys, vec!["detail", "fix", "id", "status", "title"]);
+        assert!(matches!(
+            object["status"].as_str(),
+            Some("ready" | "missing" | "optional" | "warning")
+        ));
+        assert!(object["id"].is_string());
+        assert!(object["title"].is_string());
+        assert!(object["detail"].is_string());
+        assert!(object["fix"].is_string() || object["fix"].is_null());
+    }
+
+    let accessibility = rows
+        .iter()
+        .find(|row| row["id"] == "accessibility")
+        .expect("accessibility row");
+    assert_eq!(accessibility["status"], "optional");
+}

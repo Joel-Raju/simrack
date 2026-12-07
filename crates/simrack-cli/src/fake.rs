@@ -10,6 +10,8 @@ use simrack_core::{
     DeviceState, Platform, SimError,
 };
 
+use simrack_core::env::{CheckStatus, EnvCheck};
+
 const FIXTURE: &str = include_str!("../fixtures/devices.json");
 
 #[derive(Debug, Deserialize)]
@@ -163,4 +165,55 @@ impl DeviceProvider for FakeProvider {
     async fn create(&self, _options: &CreateOptions) -> Result<DeviceId, SimError> {
         Err(SimError::Unsupported(Capability::Boot))
     }
+}
+
+/// Deterministic environment report for `SIMRACK_FAKE=1`.
+pub fn environment_checks() -> Vec<EnvCheck> {
+    let ready = |id: &str, title: &str, detail: &str| {
+        EnvCheck::new(id, title, CheckStatus::Ready, detail, None)
+    };
+
+    vec![
+        ready(
+            "xcode",
+            "Xcode",
+            "Xcode at /Applications/Xcode.app/Contents/Developer; license accepted.",
+        ),
+        ready(
+            "command-line-tools",
+            "Command line tools",
+            "`xcrun simctl` responds.",
+        ),
+        ready("ios-runtime", "iOS runtime", "Installed: iOS 26.2"),
+        ready(
+            "android-sdk",
+            "Android SDK",
+            "Android SDK at /Users/you/Library/Android/sdk.",
+        ),
+        ready(
+            "android-emulator",
+            "Android emulator",
+            "emulator at /Users/you/Library/Android/sdk/emulator/emulator.",
+        ),
+        ready(
+            "platform-tools",
+            "Platform tools",
+            "adb at /Users/you/Library/Android/sdk/platform-tools/adb.",
+        ),
+        ready(
+            "java",
+            "Java (17+)",
+            "openjdk version \"25.0.1\" 2025-10-21",
+        ),
+        EnvCheck::new(
+            "accessibility",
+            "Accessibility access",
+            CheckStatus::Optional,
+            "Unknown (not checked until M5-04).",
+            Some(
+                "Grant SimRack Accessibility access in System Settings ▸ Privacy & Security ▸ Accessibility when prompted."
+                    .to_string(),
+            ),
+        ),
+    ]
 }

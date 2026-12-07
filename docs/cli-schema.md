@@ -41,6 +41,33 @@ flag and write a single object:
 
 `action` is one of `boot`, `shutdown`, `restart`, `wipe`, `delete`.
 
+## `doctor --json`
+
+`simrack doctor --json` writes an array of environment checks:
+
+```json
+[
+  {
+    "id": "xcode",
+    "title": "Xcode",
+    "status": "ready",
+    "detail": "Xcode at /Applications/Xcode.app/Contents/Developer; license accepted.",
+    "fix": null
+  }
+]
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | string | Stable check id (for example `xcode`, `ios-runtime`, `android-sdk`, `java`, `accessibility`). |
+| `title` | string | Display name. |
+| `status` | string | `ready`, `missing`, `optional`, or `warning`. |
+| `detail` | string | What was detected. |
+| `fix` | string \| null | A concrete next step when the check is not ready. |
+
+`doctor` exits `0` when every required check is `ready` (or `optional`) and `3`
+otherwise.
+
 ## Exit codes
 
 | Code | Meaning |

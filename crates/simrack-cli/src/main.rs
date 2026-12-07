@@ -8,13 +8,15 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use async_trait::async_trait;
 use clap::{Parser, Subcommand};
 use serde::Serialize;
+use simrack_core::env::{self, EnvCheck, EnvCommand, EnvInputs, EnvOutput, EnvRunner};
 use simrack_core::{
     BootOptions, Command, Device, DeviceId, DeviceProvider, DeviceState, Dispatcher, Event,
     SimError, Store,
 };
-use simrack_proc::RealRunner;
+use simrack_proc::{RealRunner, ToolCommand, ToolRunner};
 use tokio::time::sleep;
 
 #[derive(Debug, Parser)]
@@ -40,6 +42,9 @@ struct Cli {
 enum Commands {
     /// List simulators and emulators.
     List,
+
+    /// Check the local simulator toolchain.
+    Doctor,
 
     /// Boot a device.
     Boot {
@@ -162,6 +167,10 @@ async fn main() -> ExitCode {
 }
 
 async fn run(cli: Cli) -> Result<(), Failure> {
+    if matches!(&cli.command, Commands::Doctor) {
+        return run_doctor(&cli).await;
+    }
+
     let providers = Providers::from_env().map_err(Failure::from_sim)?;
     let listed = providers.list().await.map_err(Failure::from_sim)?;
     let snapshot = Store::new(listed).snapshot();
@@ -169,6 +178,8 @@ async fn run(cli: Cli) -> Result<(), Failure> {
 
     match &cli.command {
         Commands::List => print_list(devices, cli.json, cli.quiet),
+
+        Commands::Doctor => run_doctor(&cli).await,
 
         Commands::Boot {
             device,
@@ -239,6 +250,81 @@ async fn run(cli: Cli) -> Result<(), Failure> {
             print_success(&cli, "delete", "Deleted", &id)
         }
     }
+}
+
+struct RealEnvRunner;
+
+#[async_trait]
+impl EnvRunner for RealEnvRunner {
+    async fn run(&self, command: EnvCommand) -> Option<EnvOutput> {
+        let mut tool = ToolCommand::new(command.program);
+        tool = tool.args(command.args);
+        match RealRunner.run(tool).await {
+            Ok(output) => Some(EnvOutput {
+                success: output.success(),
+                stdout: output.stdout_lossy(),
+                stderr: output.stderr_lossy(),
+            }),
+            Err(_) => None,
+        }
+    }
+}
+
+async fn run_doctor(cli: &Cli) -> Result<(), Failure> {
+    let checks = if std::env::var("SIMRACK_FAKE").as_deref() == Ok("1") {
+        fake::environment_checks()
+    } else {
+        env::check(&RealEnvRunner, &EnvInputs::from_env()).await
+    };
+
+    print_checks(&checks, cli.json)?;
+    if env::all_required_ready(&checks) {
+        Ok(())
+    } else {
+        Err(Failure::silent(3))
+    }
+}
+
+#[derive(Serialize)]
+struct CheckJson<'a> {
+    id: &'a str,
+    title: &'a str,
+    status: &'static str,
+    detail: &'a str,
+    fix: Option<&'a str>,
+}
+
+fn print_checks(checks: &[EnvCheck], json: bool) -> Result<(), Failure> {
+    if json {
+        let rows: Vec<CheckJson<'_>> = checks
+            .iter()
+            .map(|check| CheckJson {
+                id: &check.id,
+                title: &check.title,
+                status: check.status.as_str(),
+                detail: &check.detail,
+                fix: check.fix.as_deref(),
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::to_string(&rows)
+                .map_err(|error| Failure::error(format!("could not encode JSON: {error}")))?
+        );
+        return Ok(());
+    }
+
+    println!("{:<8} {:<22} {:<50} FIX", "STATUS", "CHECK", "DETAIL");
+    for check in checks {
+        println!(
+            "{:<8} {:<22} {:<50} {}",
+            check.status,
+            check.title,
+            check.detail,
+            check.fix.as_deref().unwrap_or("")
+        );
+    }
+    Ok(())
 }
 
 fn resolve(devices: &[Device], selector: &str) -> Result<DeviceId, Failure> {
@@ -417,7 +503,9 @@ fn json_state(state: DeviceState) -> &'static str {
 }
 
 fn print_failure(failure: &Failure) {
-    eprintln!("error: {}", failure.message);
+    if !failure.message.is_empty() {
+        eprintln!("error: {}", failure.message);
+    }
     if let Some(hint) = &failure.hint {
         eprintln!("hint: {hint}");
     }
@@ -448,6 +536,15 @@ impl Failure {
         Self::new(1, message)
     }
 
+    fn silent(code: u8) -> Self {
+        Self {
+            code,
+            message: String::new(),
+            hint: None,
+            candidates: Vec::new(),
+        }
+    }
+
     fn from_sim(error: SimError) -> Self {
         let code = match &error {
             SimError::ToolMissing { .. } | SimError::NotFound(_) => 3,
@@ -466,6 +563,7 @@ impl Failure {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use simrack_core::env::CheckStatus;
     use simrack_core::Capability;
 
     #[test]
@@ -499,5 +597,27 @@ mod tests {
         assert_eq!(json_state(DeviceState::Booted), "booted");
         assert_eq!(json_state(DeviceState::ShuttingDown), "shutting_down");
         assert_eq!(json_state(DeviceState::Unknown), "unknown");
+    }
+
+    #[test]
+    fn doctor_readiness_exit_code_is_three_when_a_required_check_fails() {
+        let checks = vec![EnvCheck::new(
+            "android-sdk",
+            "Android SDK",
+            CheckStatus::Missing,
+            "not found",
+            None,
+        )];
+        assert!(!env::all_required_ready(&checks));
+        assert_eq!(Failure::silent(3).code, 3);
+
+        let checks = vec![EnvCheck::new(
+            "accessibility",
+            "Accessibility access",
+            CheckStatus::Optional,
+            "unknown",
+            None,
+        )];
+        assert!(env::all_required_ready(&checks));
     }
 }
