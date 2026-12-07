@@ -104,6 +104,9 @@ pub struct ConsoleModel {
     name: String,
     caption: String,
     visible: bool,
+    last_device: Option<Device>,
+    last_capabilities: CapabilitySet,
+    busy: Option<String>,
 }
 
 impl Default for ConsoleModel {
@@ -121,6 +124,9 @@ impl ConsoleModel {
             name: String::new(),
             caption: String::new(),
             visible: false,
+            last_device: None,
+            last_capabilities: CapabilitySet::new(),
+            busy: None,
         }
     }
 
@@ -149,12 +155,26 @@ impl ConsoleModel {
     }
 
     pub fn update(&mut self, device: Option<&Device>, capabilities: &CapabilitySet) {
-        let Some(device) = device else {
+        self.last_device = device.cloned();
+        self.last_capabilities = capabilities.clone();
+        self.rebuild();
+    }
+
+    /// Mark one lifecycle action as in flight. All keys are disabled while an
+    /// action runs; the busy key keeps its action label.
+    pub fn set_busy(&mut self, action: Option<&str>) {
+        self.busy = action.map(ToString::to_string);
+        self.rebuild();
+    }
+
+    fn rebuild(&mut self) {
+        let Some(device) = self.last_device.clone() else {
             self.visible = false;
             self.eyebrow.clear();
             self.name.clear();
             self.caption.clear();
             self.keys.clear();
+            self.busy = None;
             self.model.set_vec(Vec::new());
             return;
         };
@@ -164,7 +184,7 @@ impl ConsoleModel {
 
         self.keys = ACTIONS
             .iter()
-            .filter(|action| capabilities.contains(action.capability))
+            .filter(|action| self.last_capabilities.contains(action.capability))
             .map(|action| {
                 let (enabled, reason) = match action.capability {
                     Capability::Boot => {
@@ -207,6 +227,20 @@ impl ConsoleModel {
             })
             .collect();
 
+        if let Some(busy) = &self.busy {
+            for key in &mut self.keys {
+                key.primary = false;
+                if key.id == busy.as_str() {
+                    key.label = busy_label(busy).into();
+                    key.enabled = false;
+                    key.reason = "Action in progress.".into();
+                } else {
+                    key.enabled = false;
+                    key.reason = "Another action is running.".into();
+                }
+            }
+        }
+
         self.eyebrow = format!(
             "{} · {}",
             device.state.to_string().to_uppercase(),
@@ -216,6 +250,17 @@ impl ConsoleModel {
         self.caption = "PORTRAIT · LIGHT".to_string();
         self.visible = true;
         self.model.set_vec(self.keys.clone());
+    }
+}
+
+fn busy_label(action: &str) -> &'static str {
+    match action {
+        "boot" => "Booting…",
+        "shutdown" => "Shutting down…",
+        "restart" => "Restarting…",
+        "wipe" => "Wiping…",
+        "delete" => "Deleting…",
+        _ => "Working…",
     }
 }
 

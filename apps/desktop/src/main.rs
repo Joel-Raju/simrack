@@ -1,5 +1,6 @@
 //! SimRack desktop application: window, tokio bridge, config and theme.
 
+mod actions;
 mod config;
 mod logging;
 
@@ -8,19 +9,22 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use simrack_core::{Device, DeviceProvider, RefreshEngine, SimError, Store};
+use simrack_core::{Device, DeviceProvider, Dispatcher, RefreshEngine, SimError, Store};
 use simrack_proc::RealRunner;
 use simrack_ui::console::{console_capabilities, ConsoleModel};
 use simrack_ui::sidebar::{SidebarFilter, SidebarModel};
 use simrack_ui::MainWindow;
 use slint::ComponentHandle;
+use tokio::runtime::Handle;
 use tokio::sync::watch;
 
+use crate::actions::{command_for_action, ActionController};
 use crate::config::{resolve_dark, AppPaths, Config};
 
 thread_local! {
     static SIDEBAR: Rc<RefCell<SidebarModel>> = Rc::new(RefCell::new(SidebarModel::new()));
     static CONSOLE: Rc<RefCell<ConsoleModel>> = Rc::new(RefCell::new(ConsoleModel::new()));
+    static ACTIONS: RefCell<Option<ActionController>> = const { RefCell::new(None) };
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -51,10 +55,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .enable_all()
         .build()?;
 
-    let providers = providers()?;
+    let providers = Providers::from_env()?;
+    let dispatcher = Dispatcher::new(providers.ios.clone(), providers.android.clone());
+    ACTIONS.with(|slot| {
+        *slot.borrow_mut() = Some(ActionController::new(
+            dispatcher,
+            config.confirm_destructive,
+        ));
+    });
+
     let store = Store::new(Vec::new());
     let updates = store.subscribe();
-    let refresh = runtime.block_on(async { RefreshEngine::new(store, providers).start() });
+    let refresh = runtime.block_on(async { RefreshEngine::new(store, providers.all()).start() });
+    let handle = runtime.handle().clone();
 
     let ui = MainWindow::new()?;
     ui.set_dark(dark);
@@ -81,8 +94,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_new_device(|| {
         tracing::debug!("new device requested (wizard lands in M5)");
     });
-    ui.on_console_action(|id| {
-        tracing::debug!(action = %id, "console action requested (wired in M3-05)");
+
+    let weak = ui.as_weak();
+    let action_handle = handle.clone();
+    ui.on_console_action(move |action| {
+        if let Some(ui) = weak.upgrade() {
+            handle_action(&ui, action.as_str(), &action_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let action_handle = handle.clone();
+    ui.on_dialog_confirmed(move || {
+        let pending = ACTIONS.with(|slot| {
+            slot.borrow_mut()
+                .as_mut()
+                .and_then(|controller| controller.take_pending())
+        });
+        if let (Some(ui), Some((id, action))) = (weak.upgrade(), pending) {
+            if let Some(device) = SIDEBAR
+                .with(|model| model.borrow().selected_device())
+                .filter(|device| device.id == id)
+            {
+                execute_action(&ui, device, &action, &action_handle);
+            }
+        }
+    });
+    ui.on_dialog_cancelled(|| {
+        ACTIONS.with(|slot| {
+            if let Some(controller) = slot.borrow_mut().as_mut() {
+                controller.take_pending();
+            }
+        });
+    });
+
+    let weak = ui.as_weak();
+    ui.on_toast_details_open(move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.set_details_text(ui.get_toast_details());
+            ui.set_details_open(true);
+        }
     });
 
     let weak = ui.as_weak();
@@ -95,18 +146,189 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn providers() -> Result<Vec<Arc<dyn DeviceProvider>>, SimError> {
-    if std::env::var("SIMRACK_FAKE").as_deref() == Ok("1") {
-        let (ios, android) = simrack_fixtures::FakeProvider::load()?;
-        return Ok(vec![Arc::new(ios), Arc::new(android)]);
+struct Providers {
+    ios: Arc<dyn DeviceProvider>,
+    android: Arc<dyn DeviceProvider>,
+}
+
+impl Providers {
+    fn from_env() -> Result<Self, SimError> {
+        if std::env::var("SIMRACK_FAKE").as_deref() == Ok("1") {
+            let (ios, android) = simrack_fixtures::FakeProvider::load()?;
+            return Ok(Self {
+                ios: Arc::new(ios),
+                android: Arc::new(android),
+            });
+        }
+
+        Ok(Self {
+            ios: Arc::new(simrack_ios::IosProvider::new(Arc::new(RealRunner))),
+            android: Arc::new(simrack_android::AndroidProvider::from_env(Arc::new(
+                RealRunner,
+            ))),
+        })
     }
 
-    Ok(vec![
-        Arc::new(simrack_ios::IosProvider::new(Arc::new(RealRunner))),
-        Arc::new(simrack_android::AndroidProvider::from_env(Arc::new(
-            RealRunner,
-        ))),
-    ])
+    fn all(&self) -> Vec<Arc<dyn DeviceProvider>> {
+        vec![self.ios.clone(), self.android.clone()]
+    }
+}
+
+fn handle_action(ui: &MainWindow, action: &str, handle: &Handle) {
+    let Some(device) = SIDEBAR.with(|model| model.borrow().selected_device()) else {
+        return;
+    };
+
+    if ACTIONS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .is_some_and(|controller| controller.is_busy(&device.id))
+    }) {
+        return;
+    }
+
+    if command_for_action(&device.id, action).is_none() {
+        show_toast(
+            ui,
+            format!("{action} arrives in M4"),
+            "Runtime controls are the next milestone.",
+            "",
+        );
+        return;
+    }
+
+    let confirm_destructive = ACTIONS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .is_some_and(|controller| controller.confirm_destructive())
+    });
+    let needs_confirmation = action == "delete" || (action == "wipe" && confirm_destructive);
+
+    if needs_confirmation {
+        open_confirm_dialog(ui, &device, action);
+    } else {
+        execute_action(ui, device, action, handle);
+    }
+}
+
+fn open_confirm_dialog(ui: &MainWindow, device: &Device, action: &str) {
+    let wipe = action == "wipe";
+    let disk = device
+        .disk_bytes
+        .map(|bytes| format!(" · {}", format_disk(bytes)))
+        .unwrap_or_default();
+    let consequence = if wipe {
+        "This erases app data and cannot be undone."
+    } else {
+        "This removes the device and its data."
+    };
+
+    ui.set_dialog_title(
+        format!("{} {}?", if wipe { "Wipe" } else { "Delete" }, device.name).into(),
+    );
+    ui.set_dialog_message(format!("{}{}\n\n{consequence}", device.os_version, disk).into());
+    ui.set_dialog_confirm_label((if wipe { "Wipe" } else { "Delete" }).into());
+    ui.set_dialog_destructive(true);
+    ui.set_dialog_open(true);
+    ACTIONS.with(|slot| {
+        if let Some(controller) = slot.borrow_mut().as_mut() {
+            controller.set_pending(device.id.clone(), action.to_string());
+        }
+    });
+}
+
+fn execute_action(ui: &MainWindow, device: Device, action: &str, handle: &Handle) {
+    let id = device.id.clone();
+    let dispatcher = ACTIONS.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let controller = slot.as_mut()?;
+        controller
+            .try_start(&id)
+            .then(|| controller.dispatcher().clone())
+    });
+    let Some(dispatcher) = dispatcher else {
+        return;
+    };
+    let Some(command) = command_for_action(&id, action) else {
+        ACTIONS.with(|slot| {
+            if let Some(controller) = slot.borrow_mut().as_mut() {
+                controller.finish(&id);
+            }
+        });
+        return;
+    };
+
+    CONSOLE.with(|console| console.borrow_mut().set_busy(Some(action)));
+    let weak = ui.as_weak();
+    let name = device.name.clone();
+    let action = action.to_string();
+
+    handle.spawn(async move {
+        let events = dispatcher.dispatch(command).await;
+        let result = match events.into_iter().last() {
+            Some(simrack_core::Event::Succeeded { .. }) => Ok(()),
+            Some(simrack_core::Event::Failed { error, .. }) => Err(error),
+            _ => Err(SimError::State(
+                "the provider returned no command result".to_string(),
+            )),
+        };
+
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                ACTIONS.with(|slot| {
+                    if let Some(controller) = slot.borrow_mut().as_mut() {
+                        controller.finish(&id);
+                    }
+                });
+                CONSOLE.with(|console| console.borrow_mut().set_busy(None));
+
+                match result {
+                    Ok(()) => show_toast(&ui, format!("{} {}", past_tense(&action), name), "", ""),
+                    Err(error) => {
+                        let details = match &error {
+                            SimError::NonZeroExit { stderr, .. } => stderr.clone(),
+                            _ => error.to_string(),
+                        };
+                        show_toast(
+                            &ui,
+                            error.user_message(),
+                            &error.fix_hint().unwrap_or_default(),
+                            &details,
+                        );
+                    }
+                }
+            }
+        });
+    });
+}
+
+fn show_toast(ui: &MainWindow, message: String, fix: &str, details: &str) {
+    ui.set_toast_message(message.into());
+    ui.set_toast_fix(fix.into());
+    ui.set_toast_details(details.into());
+    ui.set_toast_visible(true);
+}
+
+fn past_tense(action: &str) -> &'static str {
+    match action {
+        "boot" => "Booted",
+        "shutdown" => "Shut down",
+        "restart" => "Restarted",
+        "wipe" => "Wiped",
+        "delete" => "Deleted",
+        _ => "Done",
+    }
+}
+
+fn format_disk(bytes: u64) -> String {
+    const MIB: f64 = 1024.0 * 1024.0;
+    const GIB: f64 = 1024.0 * MIB;
+
+    if bytes as f64 >= GIB {
+        format!("{:.0} GB", bytes as f64 / GIB)
+    } else {
+        format!("{:.0} MB", bytes as f64 / MIB)
+    }
 }
 
 async fn drive_ui(

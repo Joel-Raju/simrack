@@ -2,6 +2,7 @@ import { Theme } from "theme.slint";
 import { ConsoleKey, DeviceRow } from "types.slint";
 import { Console } from "console.slint";
 import { Sidebar } from "sidebar.slint";
+import { Dialog, Toast } from "components/components.slint";
 import { ScrollView } from "std-widgets.slint";
 
 export component MainWindow inherits Window {
@@ -32,6 +33,23 @@ export component MainWindow inherits Window {
     callback device-selected(string);
     callback new-device();
     callback console-action(string);
+
+    in-out property <bool> toast-visible: false;
+    in property <string> toast-message: "";
+    in property <string> toast-fix: "";
+    in property <string> toast-details: "";
+    callback toast-details-open();
+
+    in-out property <bool> dialog-open: false;
+    in property <string> dialog-title: "";
+    in property <string> dialog-message: "";
+    in property <string> dialog-confirm-label: "Delete";
+    in property <bool> dialog-destructive: true;
+    callback dialog-confirmed();
+    callback dialog-cancelled();
+
+    in-out property <bool> details-open: false;
+    in property <string> details-text: "";
 
     HorizontalLayout {
         padding: Theme.space-28;
@@ -100,5 +118,46 @@ export component MainWindow inherits Window {
                 action(id) => { root.console-action(id); }
             }
         }
+    }
+
+    Toast {
+        shown: root.toast-visible;
+        message: root.toast-message;
+        fix: root.toast-fix;
+        details: root.toast-details;
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 28px;
+        details-clicked => { root.toast-details-open(); }
+    }
+
+    Dialog {
+        open: root.dialog-open;
+        title: root.dialog-title;
+        message: root.dialog-message;
+        confirm-label: root.dialog-confirm-label;
+        destructive: root.dialog-destructive;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        confirmed => {
+            root.dialog-open = false;
+            root.dialog-confirmed();
+        }
+        cancelled => {
+            root.dialog-open = false;
+            root.dialog-cancelled();
+        }
+    }
+
+    Dialog {
+        open: root.details-open;
+        title: "Command failed";
+        message: root.details-text;
+        confirm-label: "Close";
+        cancel-label: "Close";
+        destructive: false;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        confirmed => { root.details-open = false; }
+        cancelled => { root.details-open = false; }
     }
 }

@@ -4250,8 +4250,10 @@ dependencies = [
 name = "simrack-desktop"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "dark-light",
  "directories",
+ "i-slint-backend-testing",
  "serde",
  "simrack-android",
  "simrack-core",

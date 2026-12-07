@@ -1,5 +1,6 @@
 import {
     DeviceCard,
+    Dialog,
     FocusOrderProbe,
     Key,
     Pill,
@@ -20,6 +21,16 @@ export component SidebarProbe inherits Window {
     Sidebar {
         devices: root.devices;
         total-count: root.total-count;
+    }
+}
+
+export component DialogProbe inherits Window {
+    out property <bool> cancel-focused: dialog.cancel-focused;
+
+    dialog := Dialog {
+        open: true;
+        title: "Delete iPhone 17 Pro?";
+        message: "This removes the device and its data.";
     }
 }
 
