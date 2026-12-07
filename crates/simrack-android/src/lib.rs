@@ -1,5 +1,11 @@
 //! Android emulator adapter built on `emulator`, `adb`, `avdmanager` and `sdkmanager`.
 
+mod config_ini;
+mod provider;
+
+pub use config_ini::ConfigIni;
+pub use provider::AndroidProvider;
+
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};

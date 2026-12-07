@@ -217,8 +217,11 @@ dependencies = [
 name = "simrack-android"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "simrack-core",
+ "simrack-proc",
  "tempfile",
+ "tokio",
 ]
 
 [[package]]
