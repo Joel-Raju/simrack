@@ -3,7 +3,7 @@
 mod config_ini;
 mod provider;
 
-pub use config_ini::ConfigIni;
+pub use config_ini::{CameraMode, CameraPosition, ConfigChange, ConfigIni, HostResources};
 pub use provider::AndroidProvider;
 
 use std::ffi::OsString;

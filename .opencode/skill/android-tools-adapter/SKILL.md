@@ -71,11 +71,16 @@ Return `Option<PathBuf>` per tool. Missing tools produce `SimError::ToolMissing 
 
 - Preserve comments, key order and unknown keys.
 - Typed setters for `hw.ramSize`, `disk.dataPartition.size`, `hw.cpu.ncore`, `vm.heapSize`, `hw.camera.back`, `hw.camera.front`.
-- Validate against host RAM and free disk (inject both for tests).
+- Validate against host RAM and free disk (inject both for tests). `ConfigIni` enforces:
+  - RAM: 512 MiB to half of host RAM.
+  - CPU cores: 1 to `min(host logical cores, 16)`.
+  - Heap: 16 MiB to `min(configured RAM, 1 GiB)`.
+  - Data partition: 1 GiB to free disk.
+- Bare size numbers are MiB. `K`/`M`/`G` suffixes are accepted; keep the unit style the key already used when rewriting (`2G` stays `2G`).
 - Write atomically: temp file in the same directory, then rename.
-- After changing RAM, return `needs_cold_boot = true`. After changing `disk.dataPartition.size`, return `needs_wipe = true` — a cold boot does **not** resize the data partition (M0-08); wiping erases app data and must be confirmed.
+- After changing RAM, cores or heap, return `needs_cold_boot = true`. After changing `disk.dataPartition.size`, return `needs_wipe = true` (not merely a cold boot) — a cold boot does **not** resize the data partition (M0-08); wiping erases app data and must be confirmed.
 - The emulator may raise `hw.ramSize` to a minimum (2G became 2560 MB in M0-08). Read back `/proc/meminfo` for the effective value.
-- Preserve the existing value format (`2G`, `10G`) when rewriting.
+- Camera values: `none`, `emulated`, `virtualscene`, `webcam0`.
 
 ## Catalog
 
