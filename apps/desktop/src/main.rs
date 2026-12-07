@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use simrack_core::{Device, DeviceProvider, Dispatcher, RefreshEngine, SimError, Store};
 use simrack_proc::RealRunner;
 use simrack_ui::console::{console_capabilities, ConsoleModel};
+use simrack_ui::palette::PaletteModel;
 use simrack_ui::sidebar::{SidebarFilter, SidebarModel};
 use simrack_ui::MainWindow;
 use slint::ComponentHandle;
@@ -24,6 +25,7 @@ use crate::config::{resolve_dark, AppPaths, Config};
 thread_local! {
     static SIDEBAR: Rc<RefCell<SidebarModel>> = Rc::new(RefCell::new(SidebarModel::new()));
     static CONSOLE: Rc<RefCell<ConsoleModel>> = Rc::new(RefCell::new(ConsoleModel::new()));
+    static PALETTE: Rc<RefCell<PaletteModel>> = Rc::new(RefCell::new(PaletteModel::new()));
     static ACTIONS: RefCell<Option<ActionController>> = const { RefCell::new(None) };
 }
 
@@ -78,6 +80,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.set_status_text("Loading devices…".into());
     ui.set_device_rows(SIDEBAR.with(|model| model.borrow().model()));
     ui.set_console_keys(CONSOLE.with(|model| model.borrow().model()));
+    ui.set_palette_rows(PALETTE.with(|model| model.borrow().model()));
     ui.on_search_changed(|query| {
         SIDEBAR.with(|model| model.borrow_mut().set_query(&query));
     });
@@ -91,12 +94,67 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let weak = ui.as_weak();
     ui.on_device_selected(move |id| {
         SIDEBAR.with(|model| model.borrow_mut().select(&id));
+        let selected = SIDEBAR.with(|model| model.borrow().selected_device());
+        PALETTE.with(|palette| {
+            palette
+                .borrow_mut()
+                .set_selected(selected.as_ref().map(|device| &device.id));
+        });
         if let Some(ui) = weak.upgrade() {
             refresh_console(&ui);
         }
     });
     ui.on_new_device(|| {
         tracing::debug!("new device requested (wizard lands in M5)");
+    });
+
+    let weak = ui.as_weak();
+    ui.on_palette_opened(move || {
+        PALETTE.with(|palette| palette.borrow_mut().set_query(""));
+        if let Some(ui) = weak.upgrade() {
+            ui.set_palette_query("".into());
+            ui.set_palette_index(0);
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_palette_query_changed(move |query| {
+        PALETTE.with(|palette| palette.borrow_mut().set_query(&query));
+        if let Some(ui) = weak.upgrade() {
+            ui.set_palette_index(0);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let action_handle = handle.clone();
+    ui.on_palette_item_chosen(move |key| {
+        PALETTE.with(|palette| palette.borrow_mut().record_recent(&key));
+
+        if let Some(id) = key.strip_prefix("device:") {
+            SIDEBAR.with(|model| model.borrow_mut().select(id));
+            let selected = SIDEBAR.with(|model| model.borrow().selected_device());
+            PALETTE.with(|palette| {
+                palette
+                    .borrow_mut()
+                    .set_selected(selected.as_ref().map(|device| &device.id));
+            });
+            if let Some(ui) = weak.upgrade() {
+                ui.set_selected_id(
+                    selected
+                        .as_ref()
+                        .map(|device| device.id.to_string())
+                        .unwrap_or_default()
+                        .into(),
+                );
+                ui.set_palette_query("".into());
+                ui.set_palette_index(0);
+                refresh_console(&ui);
+            }
+        } else if let Some(action) = key.strip_prefix("action:") {
+            if let Some(ui) = weak.upgrade() {
+                handle_action(&ui, action, &action_handle);
+            }
+        }
     });
 
     let weak = ui.as_weak();
@@ -388,10 +446,16 @@ fn update_ui(ui: &MainWindow, devices: &[Device]) {
         .into(),
     );
 
-    SIDEBAR.with(|model| {
+    let selected = SIDEBAR.with(|model| {
         let mut model = model.borrow_mut();
         model.set_devices(devices);
         ui.set_selected_id(model.selected_id().unwrap_or_default().into());
+        model.selected_device()
+    });
+    PALETTE.with(|palette| {
+        let mut palette = palette.borrow_mut();
+        palette.set_devices(devices);
+        palette.set_selected(selected.as_ref().map(|device| &device.id));
     });
     refresh_console(ui);
 }

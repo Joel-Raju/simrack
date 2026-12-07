@@ -11,10 +11,11 @@ import {
 import { GalleryWindow } from "gallery.slint";
 import { MainWindow } from "main_window.slint";
 import { Motion } from "motion.slint";
+import { Palette } from "palette.slint";
 import { Sidebar } from "sidebar.slint";
-import { ConsoleKey, DeviceRow } from "types.slint";
+import { ConsoleKey, DeviceRow, PaletteRow } from "types.slint";
 
-export { DeviceRow, ConsoleKey, GalleryWindow, FocusOrderProbe, MainWindow, Motion }
+export { DeviceRow, ConsoleKey, GalleryWindow, FocusOrderProbe, MainWindow, Motion, PaletteRow }
 
 export component SidebarProbe inherits Window {
     in property <[DeviceRow]> devices: [];
@@ -56,6 +57,28 @@ export component LedProbe inherits Window {
     led := Led {
         pulse: true;
         reduced-motion: root.reduced-motion;
+    }
+}
+
+export component PaletteProbe inherits Window {
+    in property <[PaletteRow]> rows: [];
+    in-out property <bool> open: true;
+    out property <string> chosen-key: "";
+    out property <int> chosen-count: 0;
+
+    Palette {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        open: root.open;
+        rows: root.rows;
+        item-chosen(key) => {
+            root.chosen-key = key;
+            root.chosen-count += 1;
+            root.open = false;
+        }
+        closed => { root.open = false; }
     }
 }
 

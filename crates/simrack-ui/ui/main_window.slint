@@ -1,9 +1,10 @@
 import { Theme } from "theme.slint";
-import { ConsoleKey, DeviceRow } from "types.slint";
+import { ConsoleKey, DeviceRow, PaletteRow } from "types.slint";
 import { Console } from "console.slint";
 import { Motion } from "motion.slint";
 import { Sidebar } from "sidebar.slint";
 import { Dialog, Toast } from "components/components.slint";
+import { Palette } from "palette.slint";
 import { ScrollView } from "std-widgets.slint";
 
 export component MainWindow inherits Window {
@@ -53,7 +54,28 @@ export component MainWindow inherits Window {
     in-out property <bool> details-open: false;
     in property <string> details-text: "";
 
-    HorizontalLayout {
+    in-out property <bool> palette-open: false;
+    in property <[PaletteRow]> palette-rows: [];
+    in-out property <string> palette-query: "";
+    in-out property <int> palette-index: 0;
+    callback palette-opened();
+    callback palette-query-changed(string);
+    callback palette-item-chosen(string);
+    callback palette-closed();
+
+    FocusScope {
+        width: 100%;
+        height: 100%;
+
+        KeyBinding {
+            keys: @keys(Meta + K);
+            activated => {
+                root.palette-open = true;
+                root.palette-opened();
+            }
+        }
+
+        HorizontalLayout {
         padding: Theme.space-28;
         spacing: Theme.space-28;
 
@@ -150,16 +172,40 @@ export component MainWindow inherits Window {
         }
     }
 
-    Dialog {
-        open: root.details-open;
-        title: "Command failed";
-        message: root.details-text;
-        confirm-label: "Close";
-        cancel-label: "Close";
-        destructive: false;
-        x: (root.width - self.width) / 2;
-        y: (root.height - self.height) / 2;
-        confirmed => { root.details-open = false; }
-        cancelled => { root.details-open = false; }
+        Dialog {
+            open: root.details-open;
+            title: "Command failed";
+            message: root.details-text;
+            confirm-label: "Close";
+            cancel-label: "Close";
+            destructive: false;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            confirmed => { root.details-open = false; }
+            cancelled => { root.details-open = false; }
+        }
+
+        Palette {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: root.height;
+            open: root.palette-open;
+            rows: root.palette-rows;
+            query: root.palette-query;
+            selected-index: root.palette-index;
+            query-changed(value) => {
+                root.palette-query = value;
+                root.palette-query-changed(value);
+            }
+            item-chosen(key) => {
+                root.palette-open = false;
+                root.palette-item-chosen(key);
+            }
+            closed => {
+                root.palette-open = false;
+                root.palette-closed();
+            }
+        }
     }
 }

@@ -1,6 +1,7 @@
 use i_slint_backend_testing::ElementHandle;
+use simrack_ui::PaletteRow;
 use slint::platform::{Key, WindowEvent};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, ModelRc, VecModel};
 
 fn press(ui: &impl ComponentHandle, key: Key) {
     ui.window()
@@ -131,4 +132,37 @@ fn sidebar_empty_state_is_visible() {
     ElementHandle::find_by_accessible_label(&sidebar, "No devices yet")
         .next()
         .expect("the empty state has an accessible label");
+}
+
+#[test]
+fn palette_arrow_navigation_and_enter_choose() {
+    i_slint_backend_testing::init_no_event_loop();
+    let probe = simrack_ui::PaletteProbe::new().unwrap();
+    probe.set_rows(ModelRc::new(VecModel::from(vec![
+        PaletteRow {
+            key: "device:a".into(),
+            title: "A".into(),
+            subtitle: "Booted".into(),
+            group: "Devices".into(),
+            enabled: true,
+            reason: "".into(),
+            kind: "device".into(),
+        },
+        PaletteRow {
+            key: "device:b".into(),
+            title: "B".into(),
+            subtitle: "Booted".into(),
+            group: "Devices".into(),
+            enabled: true,
+            reason: "".into(),
+            kind: "device".into(),
+        },
+    ])));
+    probe.show().unwrap();
+
+    press(&probe, Key::DownArrow);
+    press(&probe, Key::Return);
+
+    assert_eq!(probe.get_chosen_key(), "device:b");
+    assert_eq!(probe.get_chosen_count(), 1);
 }

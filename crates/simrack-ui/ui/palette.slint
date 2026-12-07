@@ -1,0 +1,294 @@
+import { Theme } from "theme.slint";
+import { PaletteRow } from "types.slint";
+import { Inset, Raised } from "components/components.slint";
+import { ScrollView } from "std-widgets.slint";
+
+export component Palette inherits Rectangle {
+    in-out property <bool> open: false;
+    in property <[PaletteRow]> rows: [];
+    in-out property <string> query: "";
+    in-out property <int> selected-index: 0;
+
+    callback query-changed(string);
+    callback item-chosen(string);
+    callback closed();
+
+    function move-down() {
+        if (root.rows.length > 0) {
+            root.selected-index = Math.mod(root.selected-index + 1, root.rows.length);
+        }
+    }
+
+    function move-up() {
+        if (root.rows.length > 0) {
+            root.selected-index = Math.mod(root.selected-index + root.rows.length - 1, root.rows.length);
+        }
+    }
+
+    function choose-selected() {
+        if (root.rows.length > 0 && root.rows[root.selected-index].enabled) {
+            root.item-chosen(root.rows[root.selected-index].key);
+        }
+    }
+
+    visible: root.open;
+    background: transparent;
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: Theme.text;
+        opacity: 0.22;
+
+        TouchArea {
+            clicked => { root.closed(); }
+        }
+    }
+
+    fs := FocusScope {
+        width: 100%;
+        height: 100%;
+
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.closed();
+                return accept;
+            }
+            if (event.text == Key.DownArrow) {
+                root.move-down();
+                return accept;
+            }
+            if (event.text == Key.UpArrow) {
+                root.move-up();
+                return accept;
+            }
+            if (event.text == Key.Return) {
+                root.choose-selected();
+                return accept;
+            }
+            reject
+        }
+
+        Rectangle {
+            x: (root.width - 640px) / 2;
+            y: 72px;
+            width: 640px;
+            height: min(520px, root.height - 144px);
+
+            Raised {
+                width: 100%;
+                height: 100%;
+                radius: Theme.radius-card;
+            }
+
+            VerticalLayout {
+                padding: Theme.space-16;
+                spacing: Theme.space-12;
+
+                Text {
+                    text: "COMMAND";
+                    color: Theme.text-muted;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.type-mono-label;
+                    letter-spacing: 1px;
+                }
+
+                Rectangle {
+                    height: 48px;
+                    background: transparent;
+
+                    Inset {
+                        width: 100%;
+                        height: 100%;
+                        radius: Theme.radius-field;
+                    }
+
+                    input := TextInput {
+                        x: 16px;
+                        y: 0;
+                        width: parent.width - 32px;
+                        height: parent.height;
+                        text <=> root.query;
+                        color: Theme.text;
+                        font-family: Theme.font-ui;
+                        font-size: Theme.type-title;
+                        single-line: true;
+                        edited => {
+                            root.selected-index = 0;
+                            root.query-changed(root.query);
+                        }
+                        key-pressed(event) => {
+                            if (event.text == Key.Escape) {
+                                root.closed();
+                                return accept;
+                            }
+                            if (event.text == Key.DownArrow) {
+                                root.move-down();
+                                return accept;
+                            }
+                            if (event.text == Key.UpArrow) {
+                                root.move-up();
+                                return accept;
+                            }
+                            if (event.text == Key.Return) {
+                                root.choose-selected();
+                                return accept;
+                            }
+                            reject
+                        }
+                        accepted => { root.choose-selected(); }
+                        accessible-role: text-input;
+                        accessible-label: "Command palette";
+                        accessible-placeholder-text: "Search devices and actions";
+                    }
+
+                    Text {
+                        visible: root.query == "";
+                        x: 16px;
+                        y: 0;
+                        width: parent.width - 32px;
+                        height: parent.height;
+                        text: "Search devices and actions";
+                        color: Theme.text-muted;
+                        font-family: Theme.font-ui;
+                        font-size: Theme.type-title;
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle {
+                        visible: input.has-focus;
+                        x: -3px;
+                        y: -3px;
+                        width: parent.width + 6px;
+                        height: parent.height + 6px;
+                        border-radius: Theme.radius-field + 3px;
+                        border-width: 2px;
+                        border-color: Theme.accent;
+                        background: transparent;
+                    }
+                }
+
+                if root.rows.length == 0 : Rectangle {
+                    vertical-stretch: 1;
+                    Text {
+                        text: root.query == "" ? "No recent commands yet" : "No matches";
+                        color: Theme.text-muted;
+                        font-family: Theme.font-ui;
+                        font-size: Theme.type-body;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                if root.rows.length > 0 : ScrollView {
+                    vertical-stretch: 1;
+
+                    VerticalLayout {
+                        spacing: 2px;
+
+                        for index in root.rows.length : VerticalLayout {
+                            spacing: 2px;
+
+                            if index == 0 || root.rows[index - 1].group != root.rows[index].group : Text {
+                                text: root.rows[index].group;
+                                color: Theme.text-muted;
+                                font-family: Theme.font-mono;
+                                font-size: Theme.type-mono-label;
+                                letter-spacing: 1px;
+                            }
+
+                            Rectangle {
+                                height: 54px;
+                                border-radius: Theme.radius-field;
+                                background: index == root.selected-index ? Theme.surface : transparent;
+                                opacity: root.rows[index].enabled ? 1 : 0.55;
+
+                                visible: root.rows[index].enabled || root.rows[index].reason != "";
+
+                                if index == root.selected-index : Rectangle {
+                                    x: 0;
+                                    y: 0;
+                                    width: 3px;
+                                    height: parent.height - 12px;
+                                    border-radius: 2px;
+                                    background: Theme.accent;
+                                }
+
+                                Text {
+                                    x: 16px;
+                                    y: 7px;
+                                    width: parent.width - (root.rows[index].enabled ? 32px : 200px);
+                                    height: 24px;
+                                    text: root.rows[index].title;
+                                    color: Theme.text;
+                                    font-family: Theme.font-ui;
+                                    font-size: Theme.type-title;
+                                    font-weight: 700;
+                                    overflow: elide;
+                                }
+
+                                Text {
+                                    x: 16px;
+                                    y: 29px;
+                                    width: parent.width - 32px;
+                                    height: 18px;
+                                    text: root.rows[index].enabled ? root.rows[index].subtitle : root.rows[index].reason;
+                                    color: Theme.text-muted;
+                                    font-family: Theme.font-mono;
+                                    font-size: Theme.type-mono-label;
+                                    overflow: elide;
+                                }
+
+                                TouchArea {
+                                    enabled: root.rows[index].enabled;
+                                    clicked => {
+                                        root.selected-index = index;
+                                        root.item-chosen(root.rows[index].key);
+                                    }
+                                    accessible-role: button;
+                                    accessible-label: root.rows[index].title + " " + root.rows[index].subtitle;
+                                    accessible-enabled: root.rows[index].enabled;
+                                    accessible-description: root.rows[index].reason;
+                                    accessible-action-default => {
+                                        if (root.rows[index].enabled) {
+                                            root.item-chosen(root.rows[index].key);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    text: "↑↓ navigate · Enter run · Esc close";
+                    color: Theme.text-muted;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.type-mono-label;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+
+    changed open => {
+        if (root.open) {
+            input.focus();
+            root.selected-index = 0;
+        }
+    }
+
+    changed rows => {
+        if (root.rows.length == 0) {
+            root.selected-index = 0;
+        } else if (root.selected-index >= root.rows.length) {
+            root.selected-index = root.rows.length - 1;
+        }
+    }
+
+    init => {
+        if (root.open) {
+            input.focus();
+        }
+    }
+}

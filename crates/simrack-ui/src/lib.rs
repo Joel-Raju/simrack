@@ -7,6 +7,7 @@ mod ui {
 
 pub mod console;
 pub mod motion;
+pub mod palette;
 pub mod sidebar;
 
 pub use ui::*;
