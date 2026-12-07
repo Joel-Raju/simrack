@@ -1,4 +1,5 @@
-//! Fixture-backed providers used by `SIMRACK_FAKE=1` (tests, `just fake`, perf).
+//! Fixture-backed providers and environment rows used by `SIMRACK_FAKE=1`
+//! (tests, `just fake`, and perf runs).
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};

@@ -25,7 +25,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M1-10 Disk usage (P0) | done | a2b0d76 | `cargo test -p simrack-core disk` 7 passed · full core suite 24 passed · `just verify` exit 0 |
 | M2-01 CLI skeleton and device commands (P0) | done | d667800 | `cargo test -p simrack-cli` 11 passed · fake `list --json` length 4 · `just verify` exit 0 |
 | M2-02 `simrack doctor` and shared env check (P0 ·HUMAN gate) | done | 0771231 | `cargo test -p simrack-core env` 9 passed · `cargo test -p simrack-cli doctor` 3 passed · real `doctor` exit 0, all required Ready; human confirmed matches · `just verify` exit 0 |
-| M3-01 App bootstrap (P0) | todo | | |
+| M3-01 App bootstrap (P0) | done | — | `cargo test -p simrack-desktop` 5 passed · `gtimeout 5 just fake` logged `interactive elapsed_ms=317` · `just verify` exit 0 |
 | M3-02 Component library (P0) | todo | | |
 | M3-03 Sidebar (P0) | todo | | |
 | M3-04 Console screen (P0) | todo | | |

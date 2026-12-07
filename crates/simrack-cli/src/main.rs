@@ -1,6 +1,5 @@
 //! `simrack` command-line interface.
 
-mod fake;
 mod selector;
 
 use std::io::{IsTerminal, Write};
@@ -113,7 +112,7 @@ struct Providers {
 impl Providers {
     fn from_env() -> Result<Self, SimError> {
         if std::env::var("SIMRACK_FAKE").as_deref() == Ok("1") {
-            let (ios, android) = fake::FakeProvider::load()?;
+            let (ios, android) = simrack_fixtures::FakeProvider::load()?;
             return Ok(Self {
                 ios: Arc::new(ios),
                 android: Arc::new(android),
@@ -272,7 +271,7 @@ impl EnvRunner for RealEnvRunner {
 
 async fn run_doctor(cli: &Cli) -> Result<(), Failure> {
     let checks = if std::env::var("SIMRACK_FAKE").as_deref() == Ok("1") {
-        fake::environment_checks()
+        simrack_fixtures::environment_checks()
     } else {
         env::check(&RealEnvRunner, &EnvInputs::from_env()).await
     };

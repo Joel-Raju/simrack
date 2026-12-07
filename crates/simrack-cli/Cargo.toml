@@ -15,6 +15,7 @@ simrack-core = { path = "../simrack-core" }
 simrack-ios = { path = "../simrack-ios" }
 simrack-android = { path = "../simrack-android" }
 simrack-proc = { path = "../simrack-proc" }
+simrack-fixtures = { path = "../simrack-fixtures" }
 async-trait = "0.1"
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }

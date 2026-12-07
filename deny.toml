@@ -1,6 +1,17 @@
 [advisories]
 version = 2
 yanked = "warn"
+# Transitive to Slint 1.18.1 (winit/accesskit/skia). These crates are
+# unmaintained but have no replacement in the pinned Slint release.
+# Revisit when Slint's lockstep dependencies move (ADR 0002).
+ignore = [
+  "RUSTSEC-2026-0192", # ttf-parser via winit/sctk-adwaita
+  "RUSTSEC-2026-0370", # zvariant via accesskit
+  "RUSTSEC-2026-0371", # zbus_names via accesskit
+  "RUSTSEC-2026-0372", # zvariant_derive via accesskit
+  "RUSTSEC-2026-0441", # pin-utils via accesskit
+  "RUSTSEC-2026-0543", # chrono via Slint
+]
 
 [licenses]
 version = 2
@@ -14,6 +25,7 @@ allow = [
   "CC0-1.0",
   "ISC",
   "Unicode-3.0",
+  "Unlicense",
   "Zlib",
   "MPL-2.0",
   "LicenseRef-Slint-Royalty-free-2.0",
