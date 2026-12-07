@@ -1,6 +1,6 @@
 //! The only abstraction for spawning external commands: `ToolRunner`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -368,7 +368,9 @@ impl FakeResponse {
 #[derive(Clone, Debug)]
 pub struct FakeRunner {
     responses: Arc<Mutex<BTreeMap<Call, FakeResponse>>>,
+    sequences: Arc<Mutex<BTreeMap<Call, VecDeque<FakeResponse>>>>,
     calls: Arc<Mutex<Vec<Call>>>,
+    commands: Arc<Mutex<Vec<ToolCommand>>>,
     detached_pid: u32,
 }
 
@@ -382,7 +384,9 @@ impl FakeRunner {
     pub fn new() -> Self {
         Self {
             responses: Arc::new(Mutex::new(BTreeMap::new())),
+            sequences: Arc::new(Mutex::new(BTreeMap::new())),
             calls: Arc::new(Mutex::new(Vec::new())),
+            commands: Arc::new(Mutex::new(Vec::new())),
             detached_pid: 4242,
         }
     }
@@ -394,6 +398,18 @@ impl FakeRunner {
         self
     }
 
+    /// Script a sequence of responses for one command. The last response is
+    /// returned for every later call, which models polling until a state flips.
+    pub fn script_sequence<I>(&self, command: ToolCommand, responses: I) -> &Self
+    where
+        I: IntoIterator<Item = FakeResponse>,
+    {
+        if let Ok(mut sequences) = self.sequences.lock() {
+            sequences.insert(call_key(&command), responses.into_iter().collect());
+        }
+        self
+    }
+
     pub fn calls(&self) -> Vec<Call> {
         self.calls
             .lock()
@@ -401,10 +417,49 @@ impl FakeRunner {
             .unwrap_or_default()
     }
 
-    fn record(&self, key: &Call) {
+    /// Full commands, including stdin, for assertions the call tuple cannot make.
+    pub fn commands(&self) -> Vec<ToolCommand> {
+        self.commands
+            .lock()
+            .map(|commands| commands.clone())
+            .unwrap_or_default()
+    }
+
+    fn record(&self, key: &Call, command: &ToolCommand) {
         if let Ok(mut calls) = self.calls.lock() {
             calls.push(key.clone());
         }
+        if let Ok(mut commands) = self.commands.lock() {
+            commands.push(command.clone());
+        }
+    }
+
+    fn next_response(&self, key: &Call) -> Result<FakeResponse, SimError> {
+        {
+            let mut sequences = self
+                .sequences
+                .lock()
+                .map_err(|_| io_error("FakeRunner lock poisoned"))?;
+            if let Some(queue) = sequences.get_mut(key) {
+                let response = match queue.len() {
+                    0 => None,
+                    1 => queue.front().cloned(),
+                    _ => queue.pop_front(),
+                };
+                if let Some(response) = response {
+                    return Ok(response);
+                }
+            }
+        }
+
+        let responses = self
+            .responses
+            .lock()
+            .map_err(|_| io_error("FakeRunner lock poisoned"))?;
+        responses
+            .get(key)
+            .cloned()
+            .ok_or_else(|| SimError::NotFound(key.0.display().to_string()))
     }
 }
 
@@ -412,16 +467,9 @@ impl FakeRunner {
 impl ToolRunner for FakeRunner {
     async fn run(&self, command: ToolCommand) -> Result<ToolOutput, SimError> {
         let key = call_key(&command);
-        self.record(&key);
+        self.record(&key, &command);
 
-        let responses = self
-            .responses
-            .lock()
-            .map_err(|_| io_error("FakeRunner lock poisoned"))?;
-        let response = responses
-            .get(&key)
-            .cloned()
-            .ok_or_else(|| SimError::NotFound(command.program.display().to_string()))?;
+        let response = self.next_response(&key)?;
 
         Ok(ToolOutput {
             status: response.status,
@@ -431,14 +479,14 @@ impl ToolRunner for FakeRunner {
     }
 
     async fn spawn_stream(&self, command: ToolCommand) -> Result<ToolStream, SimError> {
-        self.record(&call_key(&command));
+        self.record(&call_key(&command), &command);
         Err(io_error(
             "FakeRunner does not implement streaming; use RealRunner for stream tests",
         ))
     }
 
     async fn spawn_detached(&self, command: ToolCommand) -> Result<u32, SimError> {
-        self.record(&call_key(&command));
+        self.record(&call_key(&command), &command);
         Ok(self.detached_pid)
     }
 }
@@ -555,6 +603,31 @@ mod tests {
         assert!(output.success());
         assert_eq!(output.stdout_lossy(), "hello\n");
         assert_eq!(fake.calls().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn fake_runner_sequence_advances_then_sticks() {
+        let fake = FakeRunner::new();
+        let command = ToolCommand::new("adb").arg("devices");
+        fake.script_sequence(
+            command.clone(),
+            [FakeResponse::ok("one"), FakeResponse::ok("two")],
+        );
+
+        assert_eq!(
+            fake.run(command.clone()).await.unwrap().stdout_lossy(),
+            "one"
+        );
+        assert_eq!(
+            fake.run(command.clone()).await.unwrap().stdout_lossy(),
+            "two"
+        );
+        assert_eq!(
+            fake.run(command).await.unwrap().stdout_lossy(),
+            "two",
+            "the last response is sticky for polling"
+        );
+        assert_eq!(fake.calls().len(), 3);
     }
 
     #[tokio::test]

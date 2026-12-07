@@ -1,8 +1,9 @@
-//! Android emulator listing and lifecycle (lifecycle lands in M1-08).
+//! Android emulator listing and lifecycle.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use simrack_core::{
@@ -10,15 +11,23 @@ use simrack_core::{
     DeviceState, Platform, SimError,
 };
 use simrack_proc::{ToolCommand, ToolOutput, ToolRunner};
+use tokio::time::sleep;
 
 use crate::config_ini::ConfigIni;
 use crate::AndroidSdk;
+
+const BOOT_TIMEOUT: Duration = Duration::from_secs(120);
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(30);
+const POLL_INTERVAL: Duration = Duration::from_secs(1);
 
 #[derive(Clone)]
 pub struct AndroidProvider {
     sdk: AndroidSdk,
     runner: Arc<dyn ToolRunner>,
     avd_home: PathBuf,
+    boot_timeout: Duration,
+    /// AVDs booted with `-no-window`; they have no Rotate capability.
+    headless: Arc<Mutex<BTreeSet<String>>>,
 }
 
 impl AndroidProvider {
@@ -27,6 +36,8 @@ impl AndroidProvider {
             sdk,
             runner,
             avd_home: avd_home.into(),
+            boot_timeout: BOOT_TIMEOUT,
+            headless: Arc::new(Mutex::new(BTreeSet::new())),
         }
     }
 
@@ -38,12 +49,166 @@ impl AndroidProvider {
         Self::new(AndroidSdk::discover(), runner, avd_home)
     }
 
+    /// Override the 120 s boot budget, mainly so timeout paths are testable.
+    pub fn with_boot_timeout(mut self, timeout: Duration) -> Self {
+        self.boot_timeout = timeout;
+        self
+    }
+
     async fn run(&self, program: &Path, args: &[&str]) -> Result<ToolOutput, SimError> {
         let mut command = ToolCommand::new(program.to_path_buf());
         for arg in args {
             command = command.arg(*arg);
         }
         self.runner.run(command).await
+    }
+
+    async fn adb_devices(&self, adb: &Path) -> Result<Vec<(String, String)>, SimError> {
+        let output = self.run(adb, &["devices"]).await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(parse_adb_devices(&output.stdout_lossy()))
+    }
+
+    /// The serial of the online emulator running `name`, if any.
+    async fn find_running(&self, name: &str) -> Result<Option<String>, SimError> {
+        let adb = self.sdk.require_adb()?;
+        for (serial, state) in self.adb_devices(adb).await? {
+            if state != "device" {
+                continue;
+            }
+            let output = self
+                .run(adb, &["-s", serial.as_str(), "emu", "avd", "name"])
+                .await?;
+            if !output.success() {
+                continue;
+            }
+            let reported = output
+                .stdout_lossy()
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .to_string();
+            if reported == name {
+                return Ok(Some(serial));
+            }
+        }
+        Ok(None)
+    }
+
+    async fn wait_for_running(&self, name: &str, deadline: Instant) -> Result<String, SimError> {
+        loop {
+            if let Some(serial) = self.find_running(name).await? {
+                return Ok(serial);
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return Err(SimError::Timeout);
+            }
+            sleep(POLL_INTERVAL.min(deadline.saturating_duration_since(now))).await;
+        }
+    }
+
+    async fn boot_completed(&self, adb: &Path, serial: &str) -> Result<bool, SimError> {
+        let output = self
+            .run(
+                adb,
+                &["-s", serial, "shell", "getprop", "sys.boot_completed"],
+            )
+            .await?;
+        Ok(output.success() && output.stdout_lossy().trim() == "1")
+    }
+
+    async fn wait_for_disconnect(
+        &self,
+        adb: &Path,
+        serial: &str,
+        deadline: Instant,
+    ) -> Result<(), SimError> {
+        loop {
+            let devices = self.adb_devices(adb).await?;
+            if !devices.iter().any(|(candidate, _)| candidate == serial) {
+                return Ok(());
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return Err(SimError::Timeout);
+            }
+            sleep(POLL_INTERVAL.min(deadline.saturating_duration_since(now))).await;
+        }
+    }
+
+    async fn wait_until_booted(
+        &self,
+        adb: &Path,
+        serial: &str,
+        deadline: Instant,
+    ) -> Result<(), SimError> {
+        loop {
+            if self.boot_completed(adb, serial).await? {
+                return Ok(());
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return Err(SimError::Timeout);
+            }
+            sleep(POLL_INTERVAL.min(deadline.saturating_duration_since(now))).await;
+        }
+    }
+
+    async fn boot_with(
+        &self,
+        name: &str,
+        options: BootOptions,
+        extra_args: &[&str],
+    ) -> Result<(), SimError> {
+        let deadline = Instant::now() + self.boot_timeout;
+
+        if let Some(serial) = self.find_running(name).await? {
+            let adb = self.sdk.require_adb()?;
+            return self.wait_until_booted(adb, &serial, deadline).await;
+        }
+
+        let emulator = self.sdk.require_emulator()?;
+        let mut command = ToolCommand::new(emulator.to_path_buf()).args(["-avd", name]);
+        if options.cold {
+            command = command.arg("-no-snapshot");
+        }
+        if options.headless {
+            command = command.arg("-no-window");
+        }
+        command = command.args(extra_args.iter().copied());
+        self.runner.spawn_detached(command).await?;
+        self.set_headless(name, options.headless);
+
+        let serial = self.wait_for_running(name, deadline).await?;
+        let adb = self.sdk.require_adb()?;
+        self.wait_until_booted(adb, &serial, deadline).await
+    }
+
+    fn set_headless(&self, name: &str, headless: bool) {
+        if let Ok(mut names) = self.headless.lock() {
+            if headless {
+                names.insert(name.to_string());
+            } else {
+                names.remove(name);
+            }
+        }
+    }
+
+    fn clear_headless(&self, name: &str) {
+        if let Ok(mut names) = self.headless.lock() {
+            names.remove(name);
+        }
+    }
+
+    fn is_headless(&self, name: &str) -> bool {
+        self.headless
+            .lock()
+            .map(|names| names.contains(name))
+            .unwrap_or(false)
     }
 }
 
@@ -82,7 +247,7 @@ impl DeviceProvider for AndroidProvider {
                 _ => continue,
             };
             let output = self
-                .run(adb, &["-s", &serial, "emu", "avd", "name"])
+                .run(adb, &["-s", serial.as_str(), "emu", "avd", "name"])
                 .await?;
             if !output.success() {
                 continue;
@@ -144,8 +309,8 @@ impl DeviceProvider for AndroidProvider {
         Ok(devices)
     }
 
-    fn capabilities(&self, _device: &Device) -> CapabilitySet {
-        [
+    fn capabilities(&self, device: &Device) -> CapabilitySet {
+        let mut capabilities: CapabilitySet = [
             Capability::Boot,
             Capability::Shutdown,
             Capability::Restart,
@@ -153,32 +318,115 @@ impl DeviceProvider for AndroidProvider {
             Capability::Delete,
         ]
         .into_iter()
-        .collect()
+        .collect();
+
+        if device.state == DeviceState::Booted && !self.is_headless(&device.name) {
+            capabilities.insert(Capability::Rotate);
+        }
+        capabilities
     }
 
-    async fn boot(&self, _id: &DeviceId, _options: BootOptions) -> Result<(), SimError> {
-        Err(SimError::Unsupported(Capability::Boot))
+    async fn boot(&self, id: &DeviceId, options: BootOptions) -> Result<(), SimError> {
+        ensure_android(id)?;
+        self.boot_with(id.value(), options, &[]).await
     }
 
-    async fn shutdown(&self, _id: &DeviceId) -> Result<(), SimError> {
-        Err(SimError::Unsupported(Capability::Shutdown))
+    async fn shutdown(&self, id: &DeviceId) -> Result<(), SimError> {
+        ensure_android(id)?;
+        let adb = self.sdk.require_adb()?;
+        let Some(serial) = self.find_running(id.value()).await? else {
+            return Ok(());
+        };
+
+        let output = self
+            .run(adb, &["-s", serial.as_str(), "emu", "kill"])
+            .await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+
+        let deadline = Instant::now() + SHUTDOWN_TIMEOUT;
+        self.wait_for_disconnect(adb, &serial, deadline).await?;
+
+        self.clear_headless(id.value());
+        Ok(())
     }
 
-    async fn wipe(&self, _id: &DeviceId) -> Result<(), SimError> {
-        Err(SimError::Unsupported(Capability::Wipe))
+    async fn wipe(&self, id: &DeviceId) -> Result<(), SimError> {
+        ensure_android(id)?;
+        self.shutdown(id).await?;
+        self.boot_with(id.value(), BootOptions::default(), &["-wipe-data"])
+            .await
     }
 
-    async fn delete(&self, _id: &DeviceId) -> Result<(), SimError> {
-        Err(SimError::Unsupported(Capability::Delete))
+    async fn delete(&self, id: &DeviceId) -> Result<(), SimError> {
+        ensure_android(id)?;
+        self.shutdown(id).await?;
+
+        let avdmanager = self.sdk.require_avdmanager()?;
+        let output = self
+            .run(avdmanager, &["delete", "avd", "-n", id.value()])
+            .await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+
+        self.clear_headless(id.value());
+        Ok(())
     }
 
     async fn screenshot(&self, _id: &DeviceId, _out: &Path) -> Result<(), SimError> {
         Err(SimError::Unsupported(Capability::Screenshot))
     }
 
-    async fn create(&self, _options: &CreateOptions) -> Result<DeviceId, SimError> {
-        Err(SimError::Unsupported(Capability::Boot))
+    async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError> {
+        ensure_avd_name(&options.name)?;
+        if options.device_type.trim().is_empty() {
+            return Err(SimError::InvalidInput(
+                "a device profile is required".to_string(),
+            ));
+        }
+        if options.runtime.trim().is_empty() {
+            return Err(SimError::InvalidInput(
+                "a system image package is required".to_string(),
+            ));
+        }
+
+        let avdmanager = self.sdk.require_avdmanager()?;
+        let command = ToolCommand::new(avdmanager.to_path_buf())
+            .args([
+                "create",
+                "avd",
+                "-n",
+                options.name.as_str(),
+                "-k",
+                options.runtime.as_str(),
+                "-d",
+                options.device_type.as_str(),
+            ])
+            .stdin("no\n");
+
+        let output = self.runner.run(command).await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+
+        DeviceId::android(&options.name)
     }
+}
+
+fn ensure_android(id: &DeviceId) -> Result<(), SimError> {
+    if id.platform() == Platform::Android {
+        Ok(())
+    } else {
+        Err(SimError::InvalidInput(format!(
+            "not an Android device: {id}"
+        )))
+    }
+}
+
+fn ensure_avd_name(name: &str) -> Result<(), SimError> {
+    DeviceId::android(name).map(|_| ())
 }
 
 fn nonzero(output: ToolOutput) -> SimError {
@@ -248,13 +496,17 @@ mod tests {
     const M008_CONFIG: &str = include_str!("../tests/fixtures/android/config-before.ini");
     const EMULATOR: &str = "/fake/emulator";
     const ADB: &str = "/fake/adb";
+    const AVDMANAGER: &str = "/fake/avdmanager";
+    const AVD_NAME: &str = "Pixel_9a";
+    const SERIAL: &str = "emulator-5554";
+    const IOS_UDID: &str = "123E4567-E89B-12D3-A456-426614174000";
 
     fn sdk() -> AndroidSdk {
         AndroidSdk {
             root: None,
             emulator: Some(PathBuf::from(EMULATOR)),
             adb: Some(PathBuf::from(ADB)),
-            avdmanager: None,
+            avdmanager: Some(PathBuf::from(AVDMANAGER)),
             sdkmanager: None,
             java: None,
         }
@@ -413,6 +665,537 @@ mod tests {
                 )
             ]
         );
+    }
+
+    fn android_id() -> DeviceId {
+        DeviceId::android(AVD_NAME).unwrap()
+    }
+
+    fn ios_id() -> DeviceId {
+        DeviceId::ios(IOS_UDID).unwrap()
+    }
+
+    fn devices_command() -> ToolCommand {
+        ToolCommand::new(ADB).arg("devices")
+    }
+
+    fn name_command(serial: &str) -> ToolCommand {
+        ToolCommand::new(ADB).args(["-s", serial, "emu", "avd", "name"])
+    }
+
+    fn getprop_command(serial: &str) -> ToolCommand {
+        ToolCommand::new(ADB).args(["-s", serial, "shell", "getprop", "sys.boot_completed"])
+    }
+
+    fn kill_command(serial: &str) -> ToolCommand {
+        ToolCommand::new(ADB).args(["-s", serial, "emu", "kill"])
+    }
+
+    fn devices_output(entries: &[(&str, &str)]) -> String {
+        let mut text = String::from("List of devices attached\n");
+        for (serial, state) in entries {
+            text.push_str(&format!("{serial}\t{state}\n"));
+        }
+        text.push('\n');
+        text
+    }
+
+    fn script_boot(fake: &FakeRunner) {
+        fake.script_sequence(
+            devices_command(),
+            [
+                FakeResponse::ok(devices_output(&[])),
+                FakeResponse::ok(devices_output(&[(SERIAL, "device")])),
+            ],
+        );
+        fake.script(
+            name_command(SERIAL),
+            FakeResponse::ok(format!("{AVD_NAME}\nOK\n")),
+        );
+        fake.script(getprop_command(SERIAL), FakeResponse::ok("1\n"));
+    }
+
+    fn booted_device() -> Device {
+        Device {
+            id: android_id(),
+            platform: Platform::Android,
+            name: AVD_NAME.to_string(),
+            os_version: "Android 16 (API 36)".to_string(),
+            model: "pixel_9a".to_string(),
+            state: DeviceState::Booted,
+            disk_bytes: None,
+            last_used: None,
+            pinned: false,
+            serial: Some(SERIAL.to_string()),
+        }
+    }
+
+    #[tokio::test]
+    async fn lifecycle_boot_cold_headless_uses_expected_args() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        script_boot(&fake);
+        let provider = provider(fake.clone(), &temp);
+
+        provider
+            .boot(
+                &android_id(),
+                BootOptions {
+                    cold: true,
+                    headless: true,
+                },
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(
+            fake.calls(),
+            vec![
+                (PathBuf::from(ADB), vec![OsString::from("devices")]),
+                (
+                    PathBuf::from(EMULATOR),
+                    vec![
+                        OsString::from("-avd"),
+                        OsString::from(AVD_NAME),
+                        OsString::from("-no-snapshot"),
+                        OsString::from("-no-window")
+                    ]
+                ),
+                (PathBuf::from(ADB), vec![OsString::from("devices")]),
+                (
+                    PathBuf::from(ADB),
+                    vec![
+                        OsString::from("-s"),
+                        OsString::from(SERIAL),
+                        OsString::from("emu"),
+                        OsString::from("avd"),
+                        OsString::from("name")
+                    ]
+                ),
+                (
+                    PathBuf::from(ADB),
+                    vec![
+                        OsString::from("-s"),
+                        OsString::from(SERIAL),
+                        OsString::from("shell"),
+                        OsString::from("getprop"),
+                        OsString::from("sys.boot_completed")
+                    ]
+                )
+            ]
+        );
+
+        let capabilities = provider.capabilities(&booted_device());
+        assert!(!capabilities.contains(Capability::Rotate));
+    }
+
+    #[tokio::test]
+    async fn lifecycle_windowed_boot_enables_rotate() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        script_boot(&fake);
+        let provider = provider(fake.clone(), &temp);
+
+        provider
+            .boot(&android_id(), BootOptions::default())
+            .await
+            .unwrap();
+
+        assert_eq!(
+            fake.calls()[1].1,
+            vec![OsString::from("-avd"), OsString::from(AVD_NAME)]
+        );
+        assert!(provider
+            .capabilities(&booted_device())
+            .contains(Capability::Rotate));
+    }
+
+    #[tokio::test]
+    async fn lifecycle_boot_waits_for_boot_completed() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        fake.script_sequence(
+            devices_command(),
+            [
+                FakeResponse::ok(devices_output(&[])),
+                FakeResponse::ok(devices_output(&[(SERIAL, "device")])),
+            ],
+        );
+        fake.script(
+            name_command(SERIAL),
+            FakeResponse::ok(format!("{AVD_NAME}\nOK\n")),
+        );
+        fake.script_sequence(
+            getprop_command(SERIAL),
+            [FakeResponse::ok("0\n"), FakeResponse::ok("1\n")],
+        );
+
+        provider(fake.clone(), &temp)
+            .boot(&android_id(), BootOptions::default())
+            .await
+            .unwrap();
+
+        let getprop_calls = fake
+            .calls()
+            .iter()
+            .filter(|(program, args)| {
+                program == Path::new(ADB) && args.iter().any(|arg| arg == "sys.boot_completed")
+            })
+            .count();
+        assert_eq!(
+            getprop_calls, 2,
+            "boot must keep polling until boot_completed is 1"
+        );
+    }
+
+    #[tokio::test]
+    async fn lifecycle_boot_timeout_returns_timeout() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        fake.script_sequence(
+            devices_command(),
+            [
+                FakeResponse::ok(devices_output(&[])),
+                FakeResponse::ok(devices_output(&[(SERIAL, "device")])),
+            ],
+        );
+        fake.script(
+            name_command(SERIAL),
+            FakeResponse::ok(format!("{AVD_NAME}\nOK\n")),
+        );
+        fake.script(getprop_command(SERIAL), FakeResponse::ok("0\n"));
+
+        let provider = provider(fake, &temp).with_boot_timeout(Duration::from_millis(80));
+        let started = Instant::now();
+        let error = provider
+            .boot(&android_id(), BootOptions::default())
+            .await
+            .unwrap_err();
+
+        assert!(matches!(error, SimError::Timeout));
+        assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    #[tokio::test]
+    async fn lifecycle_shutdown_kills_and_waits_for_disconnect() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        fake.script_sequence(
+            devices_command(),
+            [
+                FakeResponse::ok(devices_output(&[(SERIAL, "device")])),
+                FakeResponse::ok(devices_output(&[])),
+            ],
+        );
+        fake.script(
+            name_command(SERIAL),
+            FakeResponse::ok(format!("{AVD_NAME}\nOK\n")),
+        );
+        fake.script(kill_command(SERIAL), FakeResponse::ok(""));
+
+        provider(fake.clone(), &temp)
+            .shutdown(&android_id())
+            .await
+            .unwrap();
+
+        assert_eq!(
+            fake.calls(),
+            vec![
+                (PathBuf::from(ADB), vec![OsString::from("devices")]),
+                (
+                    PathBuf::from(ADB),
+                    vec![
+                        OsString::from("-s"),
+                        OsString::from(SERIAL),
+                        OsString::from("emu"),
+                        OsString::from("avd"),
+                        OsString::from("name")
+                    ]
+                ),
+                (
+                    PathBuf::from(ADB),
+                    vec![
+                        OsString::from("-s"),
+                        OsString::from(SERIAL),
+                        OsString::from("emu"),
+                        OsString::from("kill")
+                    ]
+                ),
+                (PathBuf::from(ADB), vec![OsString::from("devices")])
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn lifecycle_shutdown_is_idempotent() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        fake.script(devices_command(), FakeResponse::ok(devices_output(&[])));
+
+        provider(fake.clone(), &temp)
+            .shutdown(&android_id())
+            .await
+            .unwrap();
+
+        assert_eq!(fake.calls().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn lifecycle_wipe_stops_then_boots_with_wipe_data() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        fake.script_sequence(
+            devices_command(),
+            [
+                FakeResponse::ok(devices_output(&[(SERIAL, "device")])),
+                FakeResponse::ok(devices_output(&[])),
+                FakeResponse::ok(devices_output(&[])),
+                FakeResponse::ok(devices_output(&[(SERIAL, "device")])),
+            ],
+        );
+        fake.script(
+            name_command(SERIAL),
+            FakeResponse::ok(format!("{AVD_NAME}\nOK\n")),
+        );
+        fake.script(kill_command(SERIAL), FakeResponse::ok(""));
+        fake.script(getprop_command(SERIAL), FakeResponse::ok("1\n"));
+
+        provider(fake.clone(), &temp)
+            .wipe(&android_id())
+            .await
+            .unwrap();
+
+        let calls = fake.calls();
+        assert_eq!(calls.len(), 9);
+        assert_eq!(calls[2].1[3], "kill");
+        assert_eq!(
+            calls[3],
+            (PathBuf::from(ADB), vec![OsString::from("devices")])
+        );
+        assert_eq!(
+            calls[5],
+            (
+                PathBuf::from(EMULATOR),
+                vec![
+                    OsString::from("-avd"),
+                    OsString::from(AVD_NAME),
+                    OsString::from("-wipe-data")
+                ]
+            )
+        );
+        assert_eq!(calls[8].1[4], "sys.boot_completed");
+    }
+
+    #[tokio::test]
+    async fn lifecycle_restart_stops_then_boots() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        fake.script_sequence(
+            devices_command(),
+            [
+                FakeResponse::ok(devices_output(&[(SERIAL, "device")])),
+                FakeResponse::ok(devices_output(&[])),
+                FakeResponse::ok(devices_output(&[])),
+                FakeResponse::ok(devices_output(&[(SERIAL, "device")])),
+            ],
+        );
+        fake.script(
+            name_command(SERIAL),
+            FakeResponse::ok(format!("{AVD_NAME}\nOK\n")),
+        );
+        fake.script(kill_command(SERIAL), FakeResponse::ok(""));
+        fake.script(getprop_command(SERIAL), FakeResponse::ok("1\n"));
+
+        provider(fake.clone(), &temp)
+            .restart(&android_id(), BootOptions::default())
+            .await
+            .unwrap();
+
+        let calls = fake.calls();
+        assert_eq!(calls[2].1[3], "kill");
+        assert_eq!(
+            calls[5],
+            (
+                PathBuf::from(EMULATOR),
+                vec![OsString::from("-avd"), OsString::from(AVD_NAME)]
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn lifecycle_delete_stops_then_deletes_the_avd() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        fake.script_sequence(
+            devices_command(),
+            [
+                FakeResponse::ok(devices_output(&[(SERIAL, "device")])),
+                FakeResponse::ok(devices_output(&[])),
+            ],
+        );
+        fake.script(
+            name_command(SERIAL),
+            FakeResponse::ok(format!("{AVD_NAME}\nOK\n")),
+        );
+        fake.script(kill_command(SERIAL), FakeResponse::ok(""));
+        fake.script(
+            ToolCommand::new(AVDMANAGER).args(["delete", "avd", "-n", AVD_NAME]),
+            FakeResponse::ok(""),
+        );
+
+        provider(fake.clone(), &temp)
+            .delete(&android_id())
+            .await
+            .unwrap();
+
+        assert_eq!(
+            fake.calls().last(),
+            Some(&(
+                PathBuf::from(AVDMANAGER),
+                vec![
+                    OsString::from("delete"),
+                    OsString::from("avd"),
+                    OsString::from("-n"),
+                    OsString::from(AVD_NAME)
+                ]
+            ))
+        );
+    }
+
+    #[tokio::test]
+    async fn lifecycle_create_passes_name_image_device_and_stdin() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        let image = "system-images;android-36;google_apis;arm64-v8a";
+        fake.script(
+            ToolCommand::new(AVDMANAGER).args([
+                "create",
+                "avd",
+                "-n",
+                "Pixel_New",
+                "-k",
+                image,
+                "-d",
+                "pixel_9a",
+            ]),
+            FakeResponse::ok(""),
+        );
+
+        let created = provider(fake.clone(), &temp)
+            .create(&CreateOptions {
+                name: "Pixel_New".to_string(),
+                device_type: "pixel_9a".to_string(),
+                runtime: image.to_string(),
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(created, DeviceId::android("Pixel_New").unwrap());
+        assert_eq!(
+            fake.calls(),
+            vec![(
+                PathBuf::from(AVDMANAGER),
+                vec![
+                    OsString::from("create"),
+                    OsString::from("avd"),
+                    OsString::from("-n"),
+                    OsString::from("Pixel_New"),
+                    OsString::from("-k"),
+                    OsString::from(image),
+                    OsString::from("-d"),
+                    OsString::from("pixel_9a")
+                ]
+            )]
+        );
+        assert_eq!(fake.commands()[0].stdin, Some(b"no\n".to_vec()));
+    }
+
+    #[tokio::test]
+    async fn lifecycle_create_rejects_hostile_input_before_any_command() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        let provider = provider(fake.clone(), &temp);
+
+        for options in [
+            CreateOptions {
+                name: "../escape".to_string(),
+                device_type: "pixel_9a".to_string(),
+                runtime: "image".to_string(),
+            },
+            CreateOptions {
+                name: String::new(),
+                device_type: "pixel_9a".to_string(),
+                runtime: "image".to_string(),
+            },
+            CreateOptions {
+                name: "Pixel_New".to_string(),
+                device_type: "pixel_9a".to_string(),
+                runtime: String::new(),
+            },
+            CreateOptions {
+                name: "Pixel_New".to_string(),
+                device_type: String::new(),
+                runtime: "image".to_string(),
+            },
+        ] {
+            let error = provider.create(&options).await.unwrap_err();
+            assert!(matches!(error, SimError::InvalidInput(_)));
+        }
+
+        assert!(fake.calls().is_empty());
+    }
+
+    #[tokio::test]
+    async fn lifecycle_rejects_ios_ids_before_any_command() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        let provider = provider(fake.clone(), &temp);
+        let ios = ios_id();
+
+        assert!(matches!(
+            provider
+                .boot(&ios, BootOptions::default())
+                .await
+                .unwrap_err(),
+            SimError::InvalidInput(_)
+        ));
+        assert!(matches!(
+            provider.shutdown(&ios).await.unwrap_err(),
+            SimError::InvalidInput(_)
+        ));
+        assert!(matches!(
+            provider.wipe(&ios).await.unwrap_err(),
+            SimError::InvalidInput(_)
+        ));
+        assert!(matches!(
+            provider.delete(&ios).await.unwrap_err(),
+            SimError::InvalidInput(_)
+        ));
+
+        assert!(fake.calls().is_empty());
+    }
+
+    #[ignore = "boots and kills a real emulator; run with just it-android"]
+    #[tokio::test]
+    async fn it_boots_and_kills_a_real_emulator() {
+        let provider = AndroidProvider::from_env(Arc::new(simrack_proc::RealRunner))
+            .with_boot_timeout(Duration::from_secs(180));
+        let devices = provider.list().await.unwrap();
+        let Some(device) = devices.into_iter().next() else {
+            panic!("expected at least one AVD");
+        };
+
+        provider
+            .boot(
+                &device.id,
+                BootOptions {
+                    cold: true,
+                    headless: true,
+                },
+            )
+            .await
+            .unwrap();
+        provider.shutdown(&device.id).await.unwrap();
     }
 
     #[ignore = "requires a real Android SDK and adb"]
