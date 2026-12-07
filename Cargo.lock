@@ -147,6 +147,7 @@ version = "0.1.0"
 name = "simrack-core"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "thiserror",
 ]
 
