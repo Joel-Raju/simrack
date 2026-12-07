@@ -35,7 +35,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M3-08 Command palette ⌘K (P0) | done | 494ab36 | `cargo test -p simrack-ui palette` 5 passed · full ui suite 23 passed · `just fake` starts · `just verify` exit 0 |
 | M3-09 Shortcuts, focus, keyboard-only use (P0 ·HUMAN gate) | done | 6ccca59 | `cargo test -p simrack-ui shortcuts` 6 passed · full ui suite 30 passed · keyboard-only gate human-approved (screenshot deferred to M4-01) · `just verify` exit 0 |
 | M4-01 Screenshot (P0 ·HUMAN gate) | done | e31e7a6 | `cargo test screenshot` 10 passed · real iOS + Android screenshots open correctly (human-approved) · `just verify` exit 0 |
-| M4-02 Screen recording (P0) | todo | | |
+| M4-02 Screen recording (P0 ·HUMAN gate) | done | a438a58 | `cargo test record` 7 passed · real 10 s recordings on iOS + Android play (human-approved) · `just verify` exit 0 |
 | M4-03 Rotate (P0) | todo | | |
 | M4-04 Location (P0) | todo | | |
 | M4-05 Open shell (P0) | todo | | |
