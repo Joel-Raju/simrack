@@ -14,7 +14,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M0-07 Spike: iOS rotation, shell and Apple Events (P0 ·HUMAN gate) | done | 0724cb6 | P1 opt-in accepted; visual rotation confirmed via DeviceHub Cmd+←/→; focus theft; 295–357 ms host overhead; no Rotate menu; multi-device titles non-unique; `sh` absent, one-shot `launchctl` works; ADR 0003 accepted |
 | M0-08 Spike: Android emulator control (P0 ·HUMAN gate) | done | 05730cc | emulator 37.2.13/adb 37.0.1 API36 arm64; windowed rotate 0→3, headless 0; screenrecord host SIGINT fails, device SIGINT works; RAM 3G applied on cold boot, disk 12G only after wipe; AVD deleted; fixtures + ADR 0004 accepted |
 | M1-01 Domain model and errors (P0) | done | 8d08f00 | `cargo test -p simrack-core` 6 passed · `RUSTDOCFLAGS="-D warnings" cargo doc -p simrack-core --no-deps` clean · `just verify` exit 0 |
-| M1-02 State store and diffing (P0) | todo | | |
+| M1-02 State store and diffing (P0) | done | — | `cargo test -p simrack-core store` 3 passed · full core suite 11 passed · `RUSTDOCFLAGS="-D warnings" cargo doc -p simrack-core --no-deps` clean · `just verify` exit 0 |
 | M1-03 iOS: list devices, runtimes, device types (P0) | todo | | |
 | M1-04 iOS: lifecycle (P0) | todo | | |
 | M1-05 Android: SDK and tool discovery (P0) | todo | | |

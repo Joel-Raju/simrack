@@ -1,9 +1,13 @@
 //! Shared domain model, provider traits, store, config and environment checks.
 
+mod dispatch;
 mod domain;
 mod error;
 mod provider;
+mod store;
 
+pub use dispatch::{Action, Command, Dispatcher, Event};
 pub use domain::{BootOptions, Capability, CapabilitySet, Device, DeviceId, DeviceState, Platform};
 pub use error::SimError;
 pub use provider::DeviceProvider;
+pub use store::{Diff, Store};
