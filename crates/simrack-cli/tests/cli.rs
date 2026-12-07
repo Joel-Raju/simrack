@@ -1,0 +1,159 @@
+use assert_cmd::Command;
+use serde_json::Value;
+
+const IOS_UDID: &str = "123E4567-E89B-12D3-A456-426614174000";
+
+#[allow(clippy::expect_used)]
+fn simrack() -> Command {
+    let mut command = Command::cargo_bin("simrack").expect("simrack binary");
+    command.env("SIMRACK_FAKE", "1");
+    command
+}
+
+#[allow(clippy::expect_used)]
+fn stdout(command: &mut Command) -> String {
+    let output = command.output().expect("run simrack");
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).expect("utf-8 stdout")
+}
+
+#[test]
+fn list_text_shows_both_platforms() {
+    let output = stdout(simrack().arg("list"));
+    assert!(output.contains("PLATFORM"));
+    assert!(output.contains("Pixel 9a"));
+    assert!(output.contains("iPhone 17 Pro"));
+}
+
+#[test]
+fn list_json_matches_the_documented_schema() {
+    let output = stdout(simrack().args(["list", "--json"]));
+    let value: Value = serde_json::from_str(&output).expect("valid JSON");
+    let rows = value.as_array().expect("array of devices");
+
+    assert!(!rows.is_empty());
+    for row in rows {
+        let object = row.as_object().expect("device object");
+        let keys: Vec<&str> = object.keys().map(String::as_str).collect();
+        assert_eq!(
+            keys,
+            vec![
+                "disk_bytes",
+                "id",
+                "name",
+                "os_version",
+                "pinned",
+                "platform",
+                "state"
+            ],
+            "the JSON shape is documented in docs/cli-schema.md"
+        );
+
+        let platform = object["platform"].as_str().expect("platform string");
+        assert!(matches!(platform, "ios" | "android"));
+        assert!(object["id"]
+            .as_str()
+            .expect("id string")
+            .starts_with(&format!("{platform}:")));
+        assert!(object["name"].is_string());
+        assert!(object["os_version"].is_string());
+        assert!(matches!(
+            object["state"].as_str(),
+            Some("shutdown" | "booting" | "booted" | "shutting_down" | "unknown")
+        ));
+        assert!(object["pinned"].is_boolean());
+        assert!(object["disk_bytes"].is_u64() || object["disk_bytes"].is_null());
+    }
+
+    assert!(rows.iter().any(|row| row["name"] == "Pixel 9a"));
+    assert!(rows.iter().any(|row| row["pinned"] == true));
+}
+
+#[test]
+fn list_quiet_prints_only_ids() {
+    let output = stdout(simrack().args(["--quiet", "list"]));
+    let lines: Vec<&str> = output.lines().collect();
+
+    assert_eq!(lines.len(), 4);
+    for line in lines {
+        assert!(line.starts_with("ios:") || line.starts_with("android:"));
+    }
+}
+
+#[test]
+fn selectors_accept_full_id_name_prefix_and_raw_udid() {
+    for selector in [
+        "android:Pixel_9a",
+        "Pixel_9a",
+        "Pixel_9",
+        IOS_UDID,
+        "iPhone 17 Pro",
+        "iphone 17 p",
+    ] {
+        let output = stdout(simrack().args(["shutdown", selector]));
+        assert!(
+            output.contains("Shut down"),
+            "selector {selector:?} should resolve: {output}"
+        );
+    }
+}
+
+#[test]
+fn ambiguous_selector_exits_two_with_candidates() {
+    let output = simrack().args(["shutdown", "iPhone"]).output().unwrap();
+
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("more than one device"), "{stderr}");
+    assert!(stderr.contains("iPhone 17 Pro"), "{stderr}");
+    assert!(stderr.contains("iPhone 17"), "{stderr}");
+}
+
+#[test]
+fn missing_selector_exits_one() {
+    let output = simrack()
+        .args(["shutdown", "not-a-device"])
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("no device matches"), "{stderr}");
+    assert!(stderr.contains("simrack list"), "{stderr}");
+}
+
+#[test]
+fn wipe_and_delete_require_yes_when_not_interactive() {
+    for command in ["wipe", "delete"] {
+        let output = simrack().args([command, "Pixel_9a"]).output().unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("--yes"), "{stderr}");
+
+        let output = stdout(simrack().args([command, "Pixel_9a", "--yes"]));
+        assert!(output.contains(if command == "wipe" {
+            "Wiped"
+        } else {
+            "Deleted"
+        }));
+    }
+}
+
+#[test]
+fn boot_wait_reports_a_booted_device() {
+    let output = stdout(simrack().args(["boot", "Pixel 9a", "--wait"]));
+    assert!(output.contains("Booted android:Pixel_9a"), "{output}");
+}
+
+#[test]
+fn lifecycle_json_is_machine_readable() {
+    let output = stdout(simrack().args(["boot", "Pixel_9a", "--json"]));
+    let value: Value = serde_json::from_str(&output).expect("valid JSON");
+    assert_eq!(value["ok"], true);
+    assert_eq!(value["id"], "android:Pixel_9a");
+    assert_eq!(value["action"], "boot");
+}

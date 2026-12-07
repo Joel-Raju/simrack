@@ -1,0 +1,51 @@
+# SimRack CLI JSON schema
+
+`simrack list --json` writes a single JSON array. Every element has exactly the
+properties below.
+
+```json
+[
+  {
+    "id": "android:Pixel_9a",
+    "platform": "android",
+    "name": "Pixel 9a",
+    "os_version": "Android 16 (API 36)",
+    "state": "shutdown",
+    "pinned": false,
+    "disk_bytes": 12884901888
+  }
+]
+```
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | string | Stable provider-qualified id: `ios:<udid>` or `android:<avd-name>`. |
+| `platform` | string | `ios` or `android`. |
+| `name` | string | Display name. |
+| `os_version` | string | Human-readable runtime, e.g. `iOS 26.2`. |
+| `state` | string | `shutdown`, `booting`, `booted`, `shutting_down`, or `unknown`. |
+| `pinned` | boolean | Whether the device is pinned to the top of the list. |
+| `disk_bytes` | number \| null | Measured data size, or `null` until measured. |
+
+The array is sorted the same way as the desktop sidebar: pinned first, then
+booted, booting, shutting down, shut down and unknown, then name.
+
+## Other commands
+
+`boot`, `shutdown`, `restart`, `wipe` and `delete` accept the global `--json`
+flag and write a single object:
+
+```json
+{ "ok": true, "id": "android:Pixel_9a", "action": "boot" }
+```
+
+`action` is one of `boot`, `shutdown`, `restart`, `wipe`, `delete`.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Success. |
+| 1 | Runtime error (not found, provider failure, command failed). |
+| 2 | Usage error, ambiguous selector, or a destructive command without `--yes`. |
+| 3 | A required external tool is missing. |

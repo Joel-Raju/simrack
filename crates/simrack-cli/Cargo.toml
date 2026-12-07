@@ -11,3 +11,15 @@ name = "simrack"
 path = "src/main.rs"
 
 [dependencies]
+simrack-core = { path = "../simrack-core" }
+simrack-ios = { path = "../simrack-ios" }
+simrack-android = { path = "../simrack-android" }
+simrack-proc = { path = "../simrack-proc" }
+async-trait = "0.1"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "macros", "time"] }
+
+[dev-dependencies]
+assert_cmd = "2"

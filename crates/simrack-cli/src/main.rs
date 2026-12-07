@@ -1,4 +1,503 @@
-//! The `simrack` command-line interface.
-//!
-//! Commands are added in M2.
-fn main() {}
+//! `simrack` command-line interface.
+
+mod fake;
+mod selector;
+
+use std::io::{IsTerminal, Write};
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use clap::{Parser, Subcommand};
+use serde::Serialize;
+use simrack_core::{
+    BootOptions, Command, Device, DeviceId, DeviceProvider, DeviceState, Dispatcher, Event,
+    SimError, Store,
+};
+use simrack_proc::RealRunner;
+use tokio::time::sleep;
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "simrack",
+    version,
+    about = "Create and control iOS Simulators and Android emulators"
+)]
+struct Cli {
+    /// Print machine-readable JSON.
+    #[arg(long, global = true)]
+    json: bool,
+
+    /// Suppress human-readable success output.
+    #[arg(long, global = true)]
+    quiet: bool,
+
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Debug, Subcommand)]
+enum Commands {
+    /// List simulators and emulators.
+    List,
+
+    /// Boot a device.
+    Boot {
+        /// Device id, UDID/AVD name, exact name, or unique prefix.
+        device: String,
+
+        /// Wait until the device reports Booted.
+        #[arg(long)]
+        wait: bool,
+
+        /// Boot without restoring a snapshot.
+        #[arg(long)]
+        cold: bool,
+
+        /// Boot without a window (Android only).
+        #[arg(long)]
+        headless: bool,
+    },
+
+    /// Shut down a device.
+    Shutdown {
+        /// Device id, UDID/AVD name, exact name, or unique prefix.
+        device: String,
+    },
+
+    /// Restart a device.
+    Restart {
+        /// Device id, UDID/AVD name, exact name, or unique prefix.
+        device: String,
+
+        /// Restart without restoring a snapshot.
+        #[arg(long)]
+        cold: bool,
+
+        /// Restart without a window (Android only).
+        #[arg(long)]
+        headless: bool,
+    },
+
+    /// Erase a device's data.
+    Wipe {
+        /// Device id, UDID/AVD name, exact name, or unique prefix.
+        device: String,
+
+        /// Skip the confirmation prompt.
+        #[arg(long)]
+        yes: bool,
+    },
+
+    /// Delete a device.
+    Delete {
+        /// Device id, UDID/AVD name, exact name, or unique prefix.
+        device: String,
+
+        /// Skip the confirmation prompt.
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+struct Providers {
+    ios: Arc<dyn DeviceProvider>,
+    android: Arc<dyn DeviceProvider>,
+}
+
+impl Providers {
+    fn from_env() -> Result<Self, SimError> {
+        if std::env::var("SIMRACK_FAKE").as_deref() == Ok("1") {
+            let (ios, android) = fake::FakeProvider::load()?;
+            return Ok(Self {
+                ios: Arc::new(ios),
+                android: Arc::new(android),
+            });
+        }
+
+        Ok(Self {
+            ios: Arc::new(simrack_ios::IosProvider::new(Arc::new(RealRunner))),
+            android: Arc::new(simrack_android::AndroidProvider::from_env(Arc::new(
+                RealRunner,
+            ))),
+        })
+    }
+
+    /// List both platforms. One failing platform does not hide the other; the
+    /// first error is returned only when neither platform produced devices.
+    async fn list(&self) -> Result<Vec<Device>, SimError> {
+        let mut devices = Vec::new();
+        let mut first_error = None;
+
+        for provider in [&self.ios, &self.android] {
+            match provider.list().await {
+                Ok(mut listed) => devices.append(&mut listed),
+                Err(error) => {
+                    if first_error.is_none() {
+                        first_error = Some(error);
+                    }
+                }
+            }
+        }
+
+        if devices.is_empty() {
+            if let Some(error) = first_error {
+                return Err(error);
+            }
+        }
+        Ok(devices)
+    }
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match run(cli).await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(failure) => {
+            print_failure(&failure);
+            ExitCode::from(failure.code)
+        }
+    }
+}
+
+async fn run(cli: Cli) -> Result<(), Failure> {
+    let providers = Providers::from_env().map_err(Failure::from_sim)?;
+    let listed = providers.list().await.map_err(Failure::from_sim)?;
+    let snapshot = Store::new(listed).snapshot();
+    let devices = snapshot.as_slice();
+
+    match &cli.command {
+        Commands::List => print_list(devices, cli.json, cli.quiet),
+
+        Commands::Boot {
+            device,
+            wait,
+            cold,
+            headless,
+        } => {
+            let id = resolve(devices, device)?;
+            let options = BootOptions {
+                cold: *cold,
+                headless: *headless,
+            };
+            dispatch(
+                &providers,
+                Command::Boot {
+                    id: id.clone(),
+                    options,
+                },
+            )
+            .await?;
+
+            if *wait {
+                wait_until_booted(&providers, &id).await?;
+            }
+            print_success(&cli, "boot", "Booted", &id)
+        }
+
+        Commands::Shutdown { device } => {
+            let id = resolve(devices, device)?;
+            dispatch(&providers, Command::Shutdown { id: id.clone() }).await?;
+            print_success(&cli, "shutdown", "Shut down", &id)
+        }
+
+        Commands::Restart {
+            device,
+            cold,
+            headless,
+        } => {
+            let id = resolve(devices, device)?;
+            let options = BootOptions {
+                cold: *cold,
+                headless: *headless,
+            };
+            dispatch(
+                &providers,
+                Command::Restart {
+                    id: id.clone(),
+                    options,
+                },
+            )
+            .await?;
+            print_success(&cli, "restart", "Restarted", &id)
+        }
+
+        Commands::Wipe { device, yes } => {
+            let id = resolve(devices, device)?;
+            let target = find_device(devices, &id)?;
+            confirm(*yes, "wipe", target)?;
+            dispatch(&providers, Command::Wipe { id: id.clone() }).await?;
+            print_success(&cli, "wipe", "Wiped", &id)
+        }
+
+        Commands::Delete { device, yes } => {
+            let id = resolve(devices, device)?;
+            let target = find_device(devices, &id)?;
+            confirm(*yes, "delete", target)?;
+            dispatch(&providers, Command::Delete { id: id.clone() }).await?;
+            print_success(&cli, "delete", "Deleted", &id)
+        }
+    }
+}
+
+fn resolve(devices: &[Device], selector: &str) -> Result<DeviceId, Failure> {
+    selector::select(devices, selector).map_err(|error| match error {
+        selector::SelectError::NotFound(selector) => Failure {
+            code: 1,
+            message: format!("no device matches {selector:?}"),
+            hint: Some("Run `simrack list` to see available devices.".to_string()),
+            candidates: Vec::new(),
+        },
+        selector::SelectError::Ambiguous {
+            selector,
+            candidates,
+        } => Failure {
+            code: 2,
+            message: format!("{selector:?} matches more than one device"),
+            hint: Some("Use a full id, UDID/AVD name, or a longer prefix.".to_string()),
+            candidates,
+        },
+    })
+}
+
+fn find_device<'a>(devices: &'a [Device], id: &DeviceId) -> Result<&'a Device, Failure> {
+    devices
+        .iter()
+        .find(|device| &device.id == id)
+        .ok_or_else(|| Failure::error(format!("device disappeared: {id}")))
+}
+
+async fn dispatch(providers: &Providers, command: Command) -> Result<(), Failure> {
+    let dispatcher = Dispatcher::new(providers.ios.clone(), providers.android.clone());
+    let events = dispatcher.dispatch(command).await;
+
+    match events.into_iter().last() {
+        Some(Event::Succeeded { .. }) => Ok(()),
+        Some(Event::Failed { error, .. }) => Err(Failure::from_sim(error)),
+        _ => Err(Failure::error(
+            "the provider returned no command result".to_string(),
+        )),
+    }
+}
+
+async fn wait_until_booted(providers: &Providers, id: &DeviceId) -> Result<(), Failure> {
+    let deadline = Instant::now() + Duration::from_secs(120);
+
+    loop {
+        let devices = providers.list().await.map_err(Failure::from_sim)?;
+        if devices
+            .iter()
+            .any(|device| &device.id == id && device.state == DeviceState::Booted)
+        {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err(Failure::from_sim(SimError::Timeout));
+        }
+        sleep(Duration::from_millis(500)).await;
+    }
+}
+
+fn confirm(yes: bool, action: &str, device: &Device) -> Result<(), Failure> {
+    if yes {
+        return Ok(());
+    }
+
+    if !std::io::stdin().is_terminal() {
+        return Err(Failure {
+            code: 2,
+            message: format!("refusing to {action} {} without --yes", device.name),
+            hint: Some(format!("Re-run with `--yes` to {action} {}.", device.id)),
+            candidates: Vec::new(),
+        });
+    }
+
+    eprint!("{action} {}? This cannot be undone. [y/N] ", device.name);
+    let _ = std::io::stderr().flush();
+
+    let mut answer = String::new();
+    std::io::stdin()
+        .read_line(&mut answer)
+        .map_err(|error| Failure::error(format!("could not read confirmation: {error}")))?;
+
+    if matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
+        Ok(())
+    } else {
+        Err(Failure::new(1, format!("{action} cancelled")))
+    }
+}
+
+#[derive(Serialize)]
+struct DeviceJson<'a> {
+    id: String,
+    platform: &'static str,
+    name: &'a str,
+    os_version: &'a str,
+    state: &'static str,
+    pinned: bool,
+    disk_bytes: Option<u64>,
+}
+
+#[derive(Serialize)]
+struct SuccessJson<'a> {
+    ok: bool,
+    id: String,
+    action: &'a str,
+}
+
+fn print_list(devices: &[Device], json: bool, quiet: bool) -> Result<(), Failure> {
+    if json {
+        let rows: Vec<DeviceJson<'_>> = devices
+            .iter()
+            .map(|device| DeviceJson {
+                id: device.id.to_string(),
+                platform: device.platform.id_prefix(),
+                name: &device.name,
+                os_version: &device.os_version,
+                state: json_state(device.state),
+                pinned: device.pinned,
+                disk_bytes: device.disk_bytes,
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::to_string(&rows)
+                .map_err(|error| Failure::error(format!("could not encode JSON: {error}")))?
+        );
+        return Ok(());
+    }
+
+    if quiet {
+        for device in devices {
+            println!("{}", device.id);
+        }
+        return Ok(());
+    }
+
+    println!(
+        "{:<7} {:<13} {:<24} {:<26} ID",
+        "PLATFORM", "STATE", "NAME", "VERSION"
+    );
+    for device in devices {
+        println!(
+            "{:<7} {:<13} {:<24} {:<26} {}",
+            device.platform, device.state, device.name, device.os_version, device.id
+        );
+    }
+    Ok(())
+}
+
+fn print_success(cli: &Cli, action: &str, past_tense: &str, id: &DeviceId) -> Result<(), Failure> {
+    if cli.json {
+        let row = SuccessJson {
+            ok: true,
+            id: id.to_string(),
+            action,
+        };
+        println!(
+            "{}",
+            serde_json::to_string(&row)
+                .map_err(|error| Failure::error(format!("could not encode JSON: {error}")))?
+        );
+    } else if !cli.quiet {
+        println!("{past_tense} {id}");
+    }
+    Ok(())
+}
+
+fn json_state(state: DeviceState) -> &'static str {
+    match state {
+        DeviceState::ShutDown => "shutdown",
+        DeviceState::Booting => "booting",
+        DeviceState::Booted => "booted",
+        DeviceState::ShuttingDown => "shutting_down",
+        DeviceState::Unknown => "unknown",
+    }
+}
+
+fn print_failure(failure: &Failure) {
+    eprintln!("error: {}", failure.message);
+    if let Some(hint) = &failure.hint {
+        eprintln!("hint: {hint}");
+    }
+    for (id, name) in &failure.candidates {
+        eprintln!("  {id}  {name}");
+    }
+}
+
+#[derive(Debug)]
+struct Failure {
+    code: u8,
+    message: String,
+    hint: Option<String>,
+    candidates: Vec<(DeviceId, String)>,
+}
+
+impl Failure {
+    fn new(code: u8, message: String) -> Self {
+        Self {
+            code,
+            message,
+            hint: None,
+            candidates: Vec::new(),
+        }
+    }
+
+    fn error(message: String) -> Self {
+        Self::new(1, message)
+    }
+
+    fn from_sim(error: SimError) -> Self {
+        let code = match &error {
+            SimError::ToolMissing { .. } | SimError::NotFound(_) => 3,
+            SimError::InvalidInput(_) | SimError::Parse(_) => 2,
+            _ => 1,
+        };
+        Self {
+            code,
+            message: error.user_message(),
+            hint: error.fix_hint(),
+            candidates: Vec::new(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use simrack_core::Capability;
+
+    #[test]
+    fn exit_codes_follow_the_documented_contract() {
+        assert_eq!(
+            Failure::from_sim(SimError::ToolMissing {
+                tool: "adb".to_string(),
+                fix: "Install platform-tools.".to_string(),
+            })
+            .code,
+            3
+        );
+        assert_eq!(
+            Failure::from_sim(SimError::NotFound("xcrun".to_string())).code,
+            3
+        );
+        assert_eq!(
+            Failure::from_sim(SimError::InvalidInput("bad".to_string())).code,
+            2
+        );
+        assert_eq!(
+            Failure::from_sim(SimError::Unsupported(Capability::Boot)).code,
+            1
+        );
+    }
+
+    #[test]
+    fn json_state_names_are_stable() {
+        assert_eq!(json_state(DeviceState::ShutDown), "shutdown");
+        assert_eq!(json_state(DeviceState::Booting), "booting");
+        assert_eq!(json_state(DeviceState::Booted), "booted");
+        assert_eq!(json_state(DeviceState::ShuttingDown), "shutting_down");
+        assert_eq!(json_state(DeviceState::Unknown), "unknown");
+    }
+}
