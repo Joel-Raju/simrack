@@ -33,7 +33,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M3-06 Motion and reduced motion (P0 ·HUMAN gate) | done | 5605119 | `cargo test -p simrack-ui motion` 2 passed · full ui suite 18 passed · motion feel human-approved · `just verify` exit 0 |
 | M3-07 Performance gates (P0) | done | 867c7c2 | `just perf` PASS: startup 267/700 ms · RSS 120.0/150 MB (5) and 120.2/200 MB (20) · CPU 0.0/1% · size 14.9/25 MB · `just verify` exit 0 |
 | M3-08 Command palette ⌘K (P0) | done | 494ab36 | `cargo test -p simrack-ui palette` 5 passed · full ui suite 23 passed · `just fake` starts · `just verify` exit 0 |
-| M3-09 Shortcuts, focus, keyboard-only use (P0 ·HUMAN gate) | done | — | `cargo test -p simrack-ui shortcuts` 6 passed · full ui suite 30 passed · keyboard-only gate human-approved (screenshot deferred to M4-01) · `just verify` exit 0 |
+| M3-09 Shortcuts, focus, keyboard-only use (P0 ·HUMAN gate) | done | 6ccca59 | `cargo test -p simrack-ui shortcuts` 6 passed · full ui suite 30 passed · keyboard-only gate human-approved (screenshot deferred to M4-01) · `just verify` exit 0 |
 | M4-01 Screenshot (P0) | todo | | |
 | M4-02 Screen recording (P0) | todo | | |
 | M4-03 Rotate (P0) | todo | | |
