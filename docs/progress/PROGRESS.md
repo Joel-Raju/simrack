@@ -19,7 +19,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M1-04 iOS: lifecycle (P0) | done | 4e72062 | `cargo test -p simrack-ios` 16 passed, 1 ignored · `just it-ios` real-simctl list 1 passed · `just verify` exit 0 |
 | M1-05 Android: SDK and tool discovery (P0) | done | 4d355b8 | `cargo test -p simrack-android discover` 7 passed · `RUSTDOCFLAGS="-D warnings" cargo doc -p simrack-android --no-deps` clean · `just verify` exit 0 |
 | M1-06 Android: list AVDs and running state (P0) | done | 324af3f | `cargo test -p simrack-android` 13 passed, 1 ignored · `cargo test -p simrack-android list` 5 passed · `just it-android` real AVD list 1 passed · `just verify` exit 0 |
-| M1-07 Android: config.ini editor (P0) | done | — | `cargo test -p simrack-android config` 12 passed · full suite 22 passed, 1 ignored · `just verify` exit 0 |
+| M1-07 Android: config.ini editor (P0) | done | dcb6dac | `cargo test -p simrack-android config` 12 passed · full suite 22 passed, 1 ignored · `just verify` exit 0 |
 | M1-08 Android: lifecycle (P0) | todo | | |
 | M1-09 Refresh engine (P0) | todo | | |
 | M1-10 Disk usage (P0) | todo | | |
