@@ -1,6 +1,6 @@
 # 0003 — iOS rotation, shell and Apple Events
 
-- **Status:** proposed (M0-07 human gate; recommends cut)
+- **Status:** accepted (P1 opt-in; human confirmed visual rotation on 2026-12-06)
 - **Date:** 2026-12-06
 - **Task:** M0-07
 - **Deciders:** human, agent
@@ -17,7 +17,7 @@ process: DeviceHub
 bundle:  com.apple.dt.Devices
 ```
 
-The agent ran the spike after the human granted OpenCode Accessibility. Raw captures are in `spikes/ios-rotate/results/`.
+The agent ran the spike after the human granted OpenCode Accessibility; the human visually confirmed that the DeviceHub window rotated. Raw captures are in `spikes/ios-rotate/results/`.
 
 ## Findings
 
@@ -28,44 +28,44 @@ The agent ran the spike after the human granted OpenCode Accessibility. Raw capt
 | Device / Controls / View / Window menus | **no Rotate items** |
 | DeviceHub toolbar | Hide Sidebar / compact only — **no Rotate** |
 | Device > Start | disabled |
-| Cmd+Right | `elapsed_ms=357`; screenshot **1206×2622 unchanged** |
-| Cmd+Left | `elapsed_ms=185`; screenshot **1206×2622 unchanged** |
-| Focus the title bar, then Cmd+arrows | screenshot **unchanged** |
+| Cmd+Right / Cmd+Left | **visually rotates** (human confirmed) |
+| Measured script latency | 185 ms once; 295–357 ms in repeats (includes osascript startup) |
+| `simctl io screenshot` after rotation | 1206×2622 unchanged — not a reliable orientation oracle |
 | Focus | Brave Browser → DeviceHub (**focus theft**) |
-| Window UI scan for rotate/orientation | no hits |
+| Multi-device window titles | both windows reported `iPhone 17 Pro – iOS 26.2`; iPad window not addressable by title |
 | Accessibility | true after the grant |
+| Automation / Apple Events | no second prompt observed for OpenCode; a signed app may differ |
 | iOS shell `sh` / `/bin/sh` | **not present** |
 | `simctl spawn <udid> launchctl print system` | **works** (device `$PATH`) |
-| Apple Events | not exercised; identity available |
 
-The screenshot stayed portrait after both shortcuts. Human visual confirmation is still useful; if the window visibly rotated, the keys path exists but still steals focus.
+## Decision
 
-## Decision (proposed)
+1. **iOS rotation is P1 opt-in, not P0.** It ships behind an explicit opt-in and never prompts until the user chooses Rotate.
+   - Route: activate DeviceHub, select the target device, send Cmd+←/→.
+   - There is no Rotate menu item and no `simctl` command.
+   - Private frameworks remain ruled out.
+2. **Focus theft is accepted for P1.** The UI must warn that SimRack brings DeviceHub to the front for the rotation. This deviates from the design's “no focus theft” goal; the human accepted it.
+3. **Latency needs optimization and re-measurement in M4-03.** The osascript path measured 295–357 ms including process startup; one run was 185 ms. Prefer a CGEvent keystroke from Rust (Accessibility only) so there is no Apple Events dependency and less process overhead. M4-03 must measure the real path.
+4. **Multi-device targeting is not solved by window title.** DeviceHub reused the same title for two windows, and the iPad was not exposed in the Window menu. M4-03 must select the device in DeviceHub (sidebar/window/tab) before sending keys and verify with two booted devices. Until that works, do not claim “right device”.
+5. **No interactive iOS shell.** Mark the iOS shell capability absent. The one-shot path works: `simctl spawn <udid> <device-PATH binary>`; absolute host paths do not. The UI must not present a fake shell.
+6. **Apple Events:** if M4-03 uses System Events/osascript, a hardened build needs `com.apple.security.automation.apple-events`, `NSAppleEventsUsageDescription`, and an Automation TCC prompt — likely a second permission. Prefer CGEvent to keep Accessibility as the only permission. If a second permission is unavoidable, surface it in the opt-in explainer.
 
-1. **Cut iOS rotation from v1.** DeviceHub 27.2 exposes no Rotate menu or toolbar control, `simctl` has no orientation command, Cmd+←/→ produced no observable rotation, and the attempt stole focus. The Rotate capability is absent for iOS and the key is hidden. No private frameworks. If a future DeviceHub exposes a Rotate command, revisit.
-2. **No interactive iOS shell.** Mark the iOS shell capability absent. The one-shot path works: `simctl spawn <udid> <device-PATH binary>`; absolute host paths do not. The UI must not present a fake shell.
-3. **No Apple Events dependency in v1.** The only remaining candidate is open-shell; use a temporary `.command` file opened with `open`, which avoids Apple Events and the hardened-runtime entitlement. If a later feature uses `osascript`, add `com.apple.security.automation.apple-events`, `NSAppleEventsUsageDescription`, and a signed-build TCC test.
-4. **Human confirmation required.** Confirm whether the DeviceHub window visually rotated. If it did not, cut. If it did, the keys path exists but fails the plan's no-focus-theft criterion; choose P1-with-focus-theft explicitly or keep the cut.
+## Why P1 rather than P0
 
-## Why cut
-
-- No public rotation command is discoverable in DeviceHub’s menus, toolbar, or window UI.
-- The runtime has no `simctl` orientation command.
-- The keyboard route did not change the framebuffer and stole focus.
-- UI automation would remain fragile and permission-heavy even if a hidden gesture existed.
+- The only public route is UI keystrokes; there is no supported `simctl` or DeviceHub menu command.
+- It steals focus, and the measured host overhead is near or above 200 ms.
+- Multi-device targeting is unresolved.
+- The human explicitly chose P1 opt-in after seeing the window rotate.
 
 ## Consequences
 
-- M4-03: Rotate is hidden for iOS; the capability table reflects it.
+- M4-03: P1 opt-in, Accessibility explainer, focus warning, device-selection step; test with two booted devices. The Rotate key is not part of the default console flow.
 - M4-05: no interactive iOS shell; one-shot `simctl spawn` or the capability absent. Android shell is unaffected.
-- M9-03: no Apple Events entitlement in v1 unless a later feature needs it.
-- M9-05: acceptance steps for iOS rotate/shell become “confirm the control is absent with a reason”.
-- Design: no iOS Rotate key; no fake shell.
-- iOS still supports listing, boot, screenshot, recording, location and media; only rotation and interactive shell are cut.
+- M9-03: add the Apple Events entitlement + usage description only if osascript is used; prefer CGEvent.
+- M9-05: iOS rotate is P1/conditional; iOS shell is absent with a reason.
+- Design: iOS Rotate is step-up/opt-in; no fake shell.
+- iOS still supports listing, boot, screenshot, recording, location and media.
 
 ## Human gate
 
-Reply with what you saw in the DeviceHub window during the Cmd+←/→ run:
-
-- **stayed portrait** → approve the cut;
-- **visibly rotated** → say so; the keys path exists but steals focus, so choose P1-with-focus-theft or keep the cut.
+Approved: the DeviceHub window visibly rotated on 2026-12-06; P1 opt-in accepted with the focus-theft warning. Multi-device targeting and the final latency are M4-03 acceptance items.

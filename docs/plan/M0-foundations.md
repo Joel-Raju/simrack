@@ -64,7 +64,7 @@ Also record two adjacent iOS platform truths in ADR 0003:
 - **Shell:** run `xcrun simctl spawn <udid> sh` and `xcrun simctl spawn <udid> /bin/sh -c 'echo ok'` on a booted simulator. Note whether an interactive shell works and whether one-shot `simctl spawn <udid> <binary>` is the only option. This decides M4-05's iOS shell capability.
 - **Apple Events:** build the spike with the hardened runtime, `com.apple.security.automation.apple-events` and `NSAppleEventsUsageDescription`; test System Events and Terminal; note the TCC prompt and whether it survives re-signing. If the Cmd+Left/Right route works, prefer it for rotation and drop the Apple Events dependency there.
 Write `docs/decisions/0003-ios-rotation.md` with a results table, the shell/Apple Events results, and the decision.
-**Gate (FILE + HUMAN):** ADR exists with measured results, the shell result, the Apple Events result, and a decision (P0 / P1 opt-in / cut). Ask the human to run the spike on their Mac and confirm the observed behavior.
+**Gate (FILE + HUMAN):** ADR 0003 accepted **P1 opt-in** (human confirmed the DeviceHub window visually rotated on 2026-12-06). Focus theft and 295–357 ms host overhead are recorded; multi-device targeting and final latency are M4-03 acceptance items. iOS shell is absent; Apple Events are avoided by preferring CGEvent. Ask the human only if a future DeviceHub exposes a Rotate command.
 **Commit:** `docs: ADR 0003 ios rotation, shell and Apple Events (+spike)`
 
 ### M0-08 Spike: Android emulator control (P0) **[HUMAN]**

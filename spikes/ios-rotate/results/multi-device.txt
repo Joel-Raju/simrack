@@ -1,0 +1,13 @@
+Multi-device run on 2026-12-06:
+
+- iPhone 17 Pro and iPad Pro 13-inch (M5) were both booted.
+- DeviceHub exposed two windows, but both reported:
+    iPhone 17 Pro – iOS 26.2
+- The Window menu listed two identical "iPhone 17 Pro (iOS 26.2)" entries.
+- The iPad was not addressable by window title.
+- The iPad window was not found in the Window menu either; DeviceHub likely
+  needs the device selected in its sidebar/window first.
+
+Implication for M4-03: do not target by window title. Select the device in
+DeviceHub, then send Cmd+Left/Right. Verify with two booted devices before
+claiming the "right device" criterion.

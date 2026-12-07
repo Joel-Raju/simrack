@@ -24,7 +24,8 @@ Tips for DeepSeek: keep one task per session/context; never paste the whole plan
 | iOS limits | No RAM/storage resizing and no camera on iOS — those controls do not exist for iOS |
 | Telemetry | None. No analytics |
 | Daemon | Not in v1. CLI is in v1 |
-| iOS rotation | Decided by spike M0-07. If only permission-based works: opt-in Accessibility prompt. Private frameworks are ruled out |
+| iOS rotation | P1 opt-in (ADR 0003): DeviceHub Cmd+←/→ via Accessibility; focus theft accepted with a warning; no private frameworks |
+| iOS shell | no interactive shell in the simulator (M0-07); one-shot `simctl spawn` or capability absent |
 | Android licenses | Never auto-accepted |
 | Themes | Light = "Cloud" (mockup A), Dark = "Night" (mockup G); follows OS by default |
 
@@ -42,7 +43,7 @@ These are not reopened decisions; they are facts that must be checked in a spike
 1. **iOS shell:** confirm in M0-07 (ADR 0003) that `xcrun simctl spawn <udid> sh` works on the current runtime. If it does not, M4-05 ships one-shot `simctl spawn` commands and the iOS shell capability is absent (hidden with a reason), not faked.
 2. **Apple Events:** rotate (System Events) and open-shell (Terminal) need the hardened-runtime entitlement `com.apple.security.automation.apple-events`, an `NSAppleEventsUsageDescription`, and user TCC consent. A dev build can pass without these and the notarized build then fails. Test with a signed build in M0-07/ADR 0003 and list them in M9-03.
 3. **Tray menu:** `tray-icon` + `muda` must integrate with Slint's `NSApplication` event loop. Check it in M0-05/ADR 0006; the fallback is a minimal native menu via `objc2` or deferring the tray to post-v1.
-4. **iOS rotation:** only the ADR 0003 outcome ships. If it is cut, the Rotate capability is absent for iOS and the M9-05 acceptance step becomes "confirm the control is absent with a reason".
+4. **iOS rotation:** ADR 0003 outcome is **P1 opt-in** (DeviceHub Cmd+←/→, Accessibility explainer, focus-theft warning). If a future DeviceHub exposes a Rotate command, revisit; private frameworks remain ruled out. The iOS shell is absent; use one-shot `simctl spawn` or hide it.
 
 ## 4. Architecture reference
 

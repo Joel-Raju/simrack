@@ -27,12 +27,15 @@ Throwaway spike. Not shipped. It answers three questions:
 - Device, Controls, View and Window menus contain **no Rotate** items.
 - Toolbar has only Hide Sidebar / compact; no Rotate.
 - `Device > Start` is disabled.
-- Cmd+Right (`357 ms`) and Cmd+Left (`185 ms`) left the screenshot at
-  `1206 × 2622`; the window did not visibly rotate in the scripted check.
+- Cmd+Right (`357 ms`) and Cmd+Left (`185 ms`) **visually rotated** the
+  DeviceHub window (human confirmed). `simctl io screenshot` stayed
+  `1206 × 2622`, so it is not a reliable orientation oracle.
 - Focus changed from Brave Browser to DeviceHub (focus theft).
-- UI scan for rotate/orientation strings found nothing.
+- With two booted devices, DeviceHub exposed two windows with the **same
+  title**; window title is not a unique device selector.
 
-The ADR recommends cutting iOS rotation. See `results/rotation.txt`.
+ADR 0003 accepts **P1 opt-in** with a focus-theft warning. See
+`results/rotation.txt` and `results/multi-device.txt`.
 
 Raw captures are in `results/`. The recommended decision is in
 `docs/decisions/0003-ios-rotation.md` (proposed; human gate).
@@ -66,20 +69,16 @@ permission; it is opt-in.
 
 ## Apple Events
 
-If rotation is cut, no Apple Events feature is required for v1 rotation. For
-the M4-05 open-shell fallback, prefer writing a temporary `.command` file and
-opening it with `open` instead of `osascript`; that avoids Apple Events and the
-hardened-runtime entitlement.
+P1 rotation sends Cmd+←/→ to DeviceHub. Prefer a CGEvent keystroke from Rust so
+only Accessibility is required. If `osascript`/System Events is used, a signed
+app needs `com.apple.security.automation.apple-events`,
+`NSAppleEventsUsageDescription`, and an Automation TCC prompt. The OpenCode run
+had Accessibility and no observed second prompt, but a signed app may differ;
+verify in M4-03.
 
-If a later feature uses `osascript`, build a signed app with:
-
-- `com.apple.security.automation.apple-events` entitlement;
-- `NSAppleEventsUsageDescription` in Info.plist;
-- `codesign --options runtime --entitlements ...`;
-- a user-granted Automation TCC prompt.
-
-The signing identity above can be used for that test; it was not exercised here
-because the only candidate feature is being cut.
+For the M4-05 open-shell fallback, prefer writing a temporary `.command` file
+and opening it with `open`; that avoids Apple Events and the hardened-runtime
+entitlement.
 
 ## Notes
 

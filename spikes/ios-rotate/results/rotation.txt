@@ -5,23 +5,29 @@ Frontmost before: Brave Browser
 Frontmost after: DeviceHub (focus theft)
 
 Menus:
-  Device:    Start, Shut Down, Force Shut Down, Accessibility, Appearance,
-             Battery, Face ID, Touch ID, Optic ID, Location, Sound,
-             Slow Animations, Show Standby, Simulate Fall, Enter Resize Mode,
-             Keyboard, CarPlay Simulator, Simulate Memory Warning,
-             Reset Content and Settings… — no Rotate
+  Device:    Start (disabled), Shut Down, Accessibility, Appearance, Battery,
+             Face ID, Touch ID, Optic ID, Location, Sound, Slow Animations,
+             Show Standby, Simulate Fall, Enter Resize Mode, Keyboard,
+             CarPlay Simulator, Simulate Memory Warning, Reset… — no Rotate
   Controls:  Home, Lock, Siri, App Switcher, Shake, Action Button,
              Screenshot, Record Screen — no Rotate
   View / Window: no Rotate
   Toolbar:   Hide Sidebar, Switch to compact window — no Rotate
-  Device > Start: disabled
+  Window UI scan for rotate/orientation strings: no hits
 
-Cmd+Right (script): elapsed_ms=357, screenshot 1206 x 2622 (unchanged)
-Cmd+Left  (script): elapsed_ms=185, screenshot 1206 x 2622 (unchanged)
-Click title bar to focus + Cmd+Right/Left: screenshot still 1206 x 2622
-Window UI scan for rotate/orientation strings: no hits
+Keyboard route:
+  Cmd+Right: elapsed_ms=357 first, then 300/311/295/357 in repeats
+  Cmd+Left:  elapsed_ms=185 first, then ~300 in repeats
+  The human confirmed the DeviceHub window visibly rotated.
+  `simctl io screenshot` stayed 1206 x 2622, so it is not a reliable
+  orientation oracle.
 
-Conclusion: no public rotation control was found in DeviceHub 27.2, the
-keyboard shortcuts produced no observable rotation, and focus was stolen.
-Human visual confirmation pending (the window may have rotated visually even
-though the screenshot dimensions did not change).
+Multi-device:
+  iPad Pro 13-inch (M5) was booted alongside the iPhone.
+  DeviceHub exposed two windows but both reported the title
+  "iPhone 17 Pro – iOS 26.2"; the Window menu listed two iPhone entries.
+  Window title is not a unique device selector.
+
+Conclusion: P1 opt-in accepted (human chose it). Focus theft accepted with a
+warning. M4-03 must select the device inside DeviceHub and verify two devices;
+latency and CGEvent-vs-osascript need final measurement.

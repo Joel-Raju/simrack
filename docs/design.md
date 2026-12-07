@@ -283,6 +283,7 @@ Build these from the rules above; the task's **[HUMAN]** gate is the design appr
 
 - The sidebar shows all devices. Selecting one updates the whole console.
 - Boot is always available for a shut-down device; Record is primary when booted.
+- iOS Rotate is **P1 opt-in** (ADR 0003): the first use explains Accessibility and warns that DeviceHub comes to the front. It is not part of the default flow.
 - Keys that do not apply are **hidden or disabled with a reason**, not faked (for example, Android-only resource controls do not appear for iOS devices).
 - Console cards reflow into a single column below 1080 px width *(proposed)*.
 
