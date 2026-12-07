@@ -3,16 +3,18 @@ import {
     Dialog,
     FocusOrderProbe,
     Key,
+    Led,
     Pill,
     Slider,
     Switch,
 } from "components/components.slint";
 import { GalleryWindow } from "gallery.slint";
 import { MainWindow } from "main_window.slint";
+import { Motion } from "motion.slint";
 import { Sidebar } from "sidebar.slint";
 import { ConsoleKey, DeviceRow } from "types.slint";
 
-export { DeviceRow, ConsoleKey, GalleryWindow, FocusOrderProbe, MainWindow }
+export { DeviceRow, ConsoleKey, GalleryWindow, FocusOrderProbe, MainWindow, Motion }
 
 export component SidebarProbe inherits Window {
     in property <[DeviceRow]> devices: [];
@@ -31,6 +33,29 @@ export component DialogProbe inherits Window {
         open: true;
         title: "Delete iPhone 17 Pro?";
         message: "This removes the device and its data.";
+    }
+}
+
+export component MotionProbe inherits Window {
+    in-out property <bool> reduced-motion <=> Motion.reduced-motion;
+    out property <duration> press: Motion.press;
+    out property <duration> release: Motion.release;
+    out property <duration> state: Motion.state;
+    out property <duration> switch: Motion.switch;
+    out property <duration> panel: Motion.panel;
+    out property <duration> toast-in: Motion.toast-in;
+    out property <duration> toast-out: Motion.toast-out;
+    out property <duration> pulse: Motion.pulse;
+    out property <bool> pulse-enabled: Motion.pulse-enabled;
+}
+
+export component LedProbe inherits Window {
+    in-out property <bool> reduced-motion <=> Motion.reduced-motion;
+    out property <bool> pulse-active: led.pulse-active;
+
+    led := Led {
+        pulse: true;
+        reduced-motion: root.reduced-motion;
     }
 }
 

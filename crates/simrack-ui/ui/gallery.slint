@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { Motion } from "motion.slint";
 import {
     Card,
     DeviceCard,
@@ -53,6 +54,13 @@ export component GalleryWindow inherits Window {
                     label: "Night theme";
                     checked: root.dark;
                     toggled(value) => { root.dark = value; }
+                }
+
+                Switch {
+                    width: 240px;
+                    label: "Reduced motion";
+                    checked: Motion.reduced-motion;
+                    toggled(value) => { Motion.reduced-motion = value; }
                 }
             }
 

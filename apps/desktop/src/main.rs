@@ -49,6 +49,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let dark = resolve_dark(config.theme, config::os_is_dark());
+    let reduce_motion = config
+        .reduce_motion
+        .unwrap_or_else(config::os_reduce_motion);
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -71,6 +74,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let ui = MainWindow::new()?;
     ui.set_dark(dark);
+    ui.set_reduced_motion(reduce_motion);
     ui.set_status_text("Loading devices…".into());
     ui.set_device_rows(SIDEBAR.with(|model| model.borrow().model()));
     ui.set_console_keys(CONSOLE.with(|model| model.borrow().model()));

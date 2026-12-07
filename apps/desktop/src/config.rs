@@ -24,7 +24,7 @@ pub struct Config {
     pub pinned: Vec<String>,
     pub sdk_path: Option<String>,
     pub confirm_destructive: bool,
-    pub reduce_motion: bool,
+    pub reduce_motion: Option<bool>,
 }
 
 impl Default for Config {
@@ -35,7 +35,7 @@ impl Default for Config {
             pinned: Vec::new(),
             sdk_path: None,
             confirm_destructive: true,
-            reduce_motion: false,
+            reduce_motion: None,
         }
     }
 }
@@ -127,6 +127,33 @@ pub fn os_is_dark() -> bool {
     matches!(dark_light::detect(), Ok(dark_light::Mode::Dark))
 }
 
+/// Read the macOS "Reduce motion" accessibility preference. Falls back to
+/// false when the setting is unavailable.
+pub fn os_reduce_motion() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_foundation::{ns_string, NSNumber, NSUserDefaults};
+
+        let defaults = NSUserDefaults::standardUserDefaults();
+        let Some(domain) =
+            defaults.persistentDomainForName(ns_string!("com.apple.universalaccess"))
+        else {
+            return false;
+        };
+        let Some(value) = domain.objectForKey(ns_string!("reduceMotion")) else {
+            return false;
+        };
+        value
+            .downcast::<NSNumber>()
+            .map(|value| value.boolValue())
+            .unwrap_or(false)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -142,7 +169,7 @@ mod tests {
             pinned: vec!["android:Pixel_9a".to_string()],
             sdk_path: Some("/opt/android".to_string()),
             confirm_destructive: false,
-            reduce_motion: true,
+            reduce_motion: Some(true),
         };
 
         config.save(&path).unwrap();

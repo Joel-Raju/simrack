@@ -1,6 +1,7 @@
 import { Theme } from "theme.slint";
 import { ConsoleKey, DeviceRow } from "types.slint";
 import { Console } from "console.slint";
+import { Motion } from "motion.slint";
 import { Sidebar } from "sidebar.slint";
 import { Dialog, Toast } from "components/components.slint";
 import { ScrollView } from "std-widgets.slint";
@@ -15,6 +16,7 @@ export component MainWindow inherits Window {
 
     // The Rust side sets this once from the config + OS appearance.
     in-out property <bool> dark <=> Theme.dark;
+    in-out property <bool> reduced-motion <=> Motion.reduced-motion;
 
     in property <[DeviceRow]> device-rows: [];
     in property <int> device-count: 0;

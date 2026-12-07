@@ -1,0 +1,18 @@
+import { Theme } from "theme.slint";
+
+// One switch for every animated duration. Reduced motion collapses all of them
+// to zero without changing the token source.
+export global Motion {
+    in-out property <bool> reduced-motion: false;
+
+    out property <duration> press: reduced-motion ? 0ms : Theme.motion-press;
+    out property <duration> release: reduced-motion ? 0ms : Theme.motion-release;
+    out property <duration> state: reduced-motion ? 0ms : Theme.motion-state;
+    out property <duration> switch: reduced-motion ? 0ms : Theme.motion-switch;
+    out property <duration> panel: reduced-motion ? 0ms : Theme.motion-panel;
+    out property <duration> toast-in: reduced-motion ? 0ms : Theme.motion-toast-in;
+    out property <duration> toast-out: reduced-motion ? 0ms : Theme.motion-toast-out;
+    out property <duration> pulse: reduced-motion ? 0ms : Theme.motion-pulse;
+
+    out property <bool> pulse-enabled: !reduced-motion;
+}

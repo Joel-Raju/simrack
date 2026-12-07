@@ -4254,6 +4254,7 @@ dependencies = [
  "dark-light",
  "directories",
  "i-slint-backend-testing",
+ "objc2-foundation 0.3.2",
  "serde",
  "simrack-android",
  "simrack-core",
