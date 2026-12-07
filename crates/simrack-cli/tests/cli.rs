@@ -175,6 +175,30 @@ fn screenshot_rejects_a_shutdown_device() {
 }
 
 #[test]
+fn rotate_json_reports_the_direction() {
+    let output = stdout(simrack().args(["rotate", "iPhone 17 Pro", "left", "--json"]));
+    let value: Value = serde_json::from_str(&output).expect("valid JSON");
+    assert_eq!(value["ok"], true);
+    assert_eq!(value["id"], "ios:123E4567-E89B-12D3-A456-426614174000");
+    assert_eq!(value["direction"], "left");
+}
+
+#[test]
+fn rotate_rejects_a_shutdown_device() {
+    let output = simrack().args(["rotate", "Pixel 9a"]).output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn rotate_rejects_an_unknown_direction() {
+    let output = simrack()
+        .args(["rotate", "iPhone 17 Pro", "sideways"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+}
+
+#[test]
 fn lifecycle_json_is_machine_readable() {
     let output = stdout(simrack().args(["boot", "Pixel_9a", "--json"]));
     let value: Value = serde_json::from_str(&output).expect("valid JSON");

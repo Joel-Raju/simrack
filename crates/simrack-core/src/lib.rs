@@ -9,6 +9,7 @@ mod error;
 mod provider;
 pub mod record;
 mod refresh;
+pub mod rotate;
 pub mod screenshot;
 mod store;
 

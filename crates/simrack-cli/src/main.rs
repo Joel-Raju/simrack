@@ -13,6 +13,7 @@ use clap::{Parser, Subcommand};
 use serde::Serialize;
 use simrack_core::env::{self, EnvCheck, EnvCommand, EnvInputs, EnvOutput, EnvRunner};
 use simrack_core::record::{self, Recording};
+use simrack_core::rotate::{Rotation, FOCUS_WARNING};
 use simrack_core::screenshot;
 use simrack_core::{
     BootOptions, Command, Device, DeviceId, DeviceProvider, DeviceState, Dispatcher, Event,
@@ -124,6 +125,16 @@ enum Commands {
         /// Copy the screenshot to the clipboard.
         #[arg(long)]
         clipboard: bool,
+    },
+
+    /// Rotate a booted device.
+    Rotate {
+        /// Device id, UDID/AVD name, exact name, or unique prefix.
+        device: String,
+
+        /// Rotation direction.
+        #[arg(value_parser = ["left", "right"], default_value = "right")]
+        direction: String,
     },
 }
 
@@ -419,6 +430,38 @@ async fn run(cli: Cli) -> Result<(), Failure> {
             }
             Ok(())
         }
+
+        Commands::Rotate { device, direction } => {
+            let id = resolve(devices, device)?;
+            let target = find_device(devices, &id)?;
+            let rotation = Rotation::parse(direction)
+                .ok_or_else(|| Failure::error(format!("invalid direction: {direction}")))?;
+
+            if id.platform() == Platform::Ios && !cli.quiet {
+                eprintln!("{FOCUS_WARNING}");
+            }
+
+            providers
+                .for_id(&id)
+                .rotate(target, rotation)
+                .await
+                .map_err(Failure::from_sim)?;
+
+            if cli.json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&RotateJson {
+                        ok: true,
+                        id: id.to_string(),
+                        direction: rotation.to_string(),
+                    })
+                    .map_err(|error| Failure::error(format!("could not encode JSON: {error}")))?
+                );
+            } else if !cli.quiet {
+                println!("Rotated {} {}", target.name, rotation);
+            }
+            Ok(())
+        }
     }
 }
 
@@ -693,6 +736,13 @@ struct ScreenshotJson {
     ok: bool,
     id: String,
     path: String,
+}
+
+#[derive(Serialize)]
+struct RotateJson {
+    ok: bool,
+    id: String,
+    direction: String,
 }
 
 #[derive(Serialize)]

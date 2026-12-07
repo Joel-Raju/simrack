@@ -48,6 +48,12 @@ flag and write a single object:
 file; `simrack record stop <device>` finalizes the file. The state file lives
 under `~/Library/Application Support/SimRack/recordings/`.
 
+`simrack rotate <device> [left|right]` rotates a booted device. Android uses the
+emulator console (`adb emu rotate`), which cycles clockwise; `left` and `right`
+both cycle once. iOS sends Cmd+←/→ to DeviceHub, needs macOS Accessibility, and
+brings DeviceHub to the front. `--json` writes
+`{ "ok": true, "id": "...", "direction": "left|right" }`.
+
 ## `doctor --json`
 
 `simrack doctor --json` writes an array of environment checks:

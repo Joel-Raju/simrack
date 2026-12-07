@@ -34,6 +34,9 @@ pub enum SimError {
 
     #[error("tool missing: {tool}")]
     ToolMissing { tool: String, fix: String },
+
+    #[error("permission required: {0}")]
+    Permission(String),
 }
 
 impl SimError {
@@ -49,6 +52,10 @@ impl SimError {
                 "Install `{program}` or set its path in Settings."
             )),
             Self::ToolMissing { fix, .. } => Some(fix.clone()),
+            Self::Permission(_) => Some(
+                "Open System Settings > Privacy & Security > Accessibility, enable SimRack, then retry."
+                    .to_string(),
+            ),
             Self::Unsupported(capability) => Some(format!(
                 "{capability} is not available on this device or platform."
             )),
@@ -89,6 +96,7 @@ mod tests {
                 tool: "adb".to_string(),
                 fix: "Install platform-tools.".to_string(),
             },
+            SimError::Permission("Accessibility".to_string()),
         ];
 
         for error in errors {
@@ -109,6 +117,7 @@ mod tests {
                 tool: "adb".to_string(),
                 fix: "Install platform-tools.".to_string(),
             },
+            SimError::Permission("Accessibility".to_string()),
         ];
 
         for error in errors {

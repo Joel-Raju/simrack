@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use nucleo_matcher::pattern::{CaseMatching, Normalization, Pattern};
 use nucleo_matcher::{Config, Matcher, Utf32Str};
-use simrack_core::{Capability, Device, DeviceId, DeviceState};
+use simrack_core::{Capability, Device, DeviceId, DeviceState, Platform};
 use slint::{ModelRc, VecModel};
 
 use crate::console::console_capabilities;
@@ -44,6 +44,7 @@ pub struct PaletteModel {
     recents: Vec<String>,
     rows: Vec<PaletteItem>,
     model: Rc<VecModel<PaletteRow>>,
+    ios_rotate: bool,
 }
 
 impl Default for PaletteModel {
@@ -61,7 +62,13 @@ impl PaletteModel {
             recents: Vec::new(),
             rows: Vec::new(),
             model: Rc::new(VecModel::default()),
+            ios_rotate: false,
         }
+    }
+
+    pub fn set_ios_rotate(&mut self, enabled: bool) {
+        self.ios_rotate = enabled;
+        self.rebuild();
     }
 
     pub fn model(&self) -> ModelRc<PaletteRow> {
@@ -127,7 +134,7 @@ impl PaletteModel {
 
         let mut items = self.device_items();
         if let Some(device) = self.selected_device() {
-            items.extend(action_items(&device));
+            items.extend(action_items(&device, self.ios_rotate));
         }
 
         let mut matches = Vec::new();
@@ -202,7 +209,7 @@ impl PaletteModel {
         }
         if let Some(action) = key.strip_prefix("action:") {
             let device = self.selected_device()?;
-            return action_items(&device)
+            return action_items(&device, self.ios_rotate)
                 .into_iter()
                 .find(|item| item.key == format!("action:{action}"));
         }
@@ -219,12 +226,12 @@ fn group_rank(group: &str) -> u8 {
     }
 }
 
-fn action_items(device: &Device) -> Vec<PaletteItem> {
-    let capabilities = console_capabilities(device.platform);
+fn action_items(device: &Device, ios_rotate: bool) -> Vec<PaletteItem> {
+    let capabilities = console_capabilities(device.platform, ios_rotate);
     let booted = device.state == DeviceState::Booted;
     let shut_down = device.state == DeviceState::ShutDown;
 
-    ACTIONS
+    let mut items: Vec<PaletteItem> = ACTIONS
         .iter()
         .filter(|action| capabilities.contains(action.capability))
         .map(|action| {
@@ -264,7 +271,24 @@ fn action_items(device: &Device) -> Vec<PaletteItem> {
                 score: 0,
             }
         })
-        .collect()
+        .collect();
+
+    // iOS rotation is P1 opt-in (ADR 0003). The capability is absent until the
+    // user enables it, so offer the opt-in action in its place.
+    if device.platform == Platform::Ios && booted && !ios_rotate {
+        items.push(PaletteItem {
+            key: "action:rotate".to_string(),
+            title: "Rotate (iOS, opt-in)".to_string(),
+            subtitle: format!("Brings DeviceHub to the front · {}", device.name),
+            group: "Actions".to_string(),
+            enabled: true,
+            reason: String::new(),
+            kind: "action".to_string(),
+            score: 0,
+        });
+    }
+
+    items
 }
 
 struct Action {
@@ -413,7 +437,7 @@ mod tests {
     #[test]
     fn palette_action_availability_follows_capabilities() {
         let shutdown = device("iPhone 17", Platform::Ios, DeviceState::ShutDown);
-        let actions = action_items(&shutdown);
+        let actions = action_items(&shutdown, false);
 
         assert!(actions
             .iter()
@@ -423,8 +447,18 @@ mod tests {
             .any(|row| row.key == "action:shutdown" && !row.enabled));
         assert!(!actions.iter().any(|row| row.key == "action:rotate"));
 
+        let booted_ios = device("iPhone 17 Pro", Platform::Ios, DeviceState::Booted);
+        let opt_in = action_items(&booted_ios, false);
+        assert!(opt_in
+            .iter()
+            .any(|row| row.key == "action:rotate" && row.enabled && row.title.contains("opt-in")));
+        let enabled = action_items(&booted_ios, true);
+        assert!(enabled
+            .iter()
+            .any(|row| row.key == "action:rotate" && row.enabled && row.title == "Rotate"));
+
         let booted = device("Pixel 9a", Platform::Android, DeviceState::Booted);
-        let actions = action_items(&booted);
+        let actions = action_items(&booted, false);
         assert!(actions
             .iter()
             .any(|row| row.key == "action:rotate" && row.enabled));

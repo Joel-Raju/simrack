@@ -119,13 +119,13 @@ export component MainWindow inherits Window {
         KeyBinding {
             keys: @keys(Control + LeftArrow);
             enabled: root.globals-enabled;
-            activated => { root.console-action("rotate"); }
+            activated => { root.console-action("rotate:left"); }
         }
 
         KeyBinding {
             keys: @keys(Control + RightArrow);
             enabled: root.globals-enabled;
-            activated => { root.console-action("rotate"); }
+            activated => { root.console-action("rotate:right"); }
         }
 
         KeyBinding {

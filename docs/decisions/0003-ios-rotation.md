@@ -66,6 +66,26 @@ The agent ran the spike after the human granted OpenCode Accessibility; the huma
 - Design: iOS Rotate is step-up/opt-in; no fake shell.
 - iOS still supports listing, boot, screenshot, recording, location and media.
 
+## M4-03 implementation note
+
+- Route: `osascript` + System Events selects the DeviceHub sidebar row by exact
+  device name, then sends Cmd+←/→. The device name and keycode are passed as
+  `osascript` arguments, never interpolated into the script, so hostile names
+  cannot inject AppleScript.
+- Multi-device: the matching `AXRow` is selected, which switches the DeviceHub
+  window before the keystroke. Duplicate names are rejected with a clear error.
+- Measured latency (M4-03): 382–946 ms from the app; the cold/sidebar-switch path
+  measured ~4.2 s. Android `adb emu rotate` measured ~40 ms and only cycles
+  clockwise (the emulator console has no direction argument).
+- Accessibility: `AXIsProcessTrusted()` is checked without prompting. When it is
+  false the app shows an explainer and a System Settings button; it never asks at
+  launch.
+- osascript is used instead of CGEvent because selecting the device in DeviceHub
+  already needs the System Events route; one path is simpler than mixing AX and
+  CGEvents. A hardened build needs
+  `com.apple.security.automation.apple-events` and `NSAppleEventsUsageDescription`
+  (tracked by M9-03).
+
 ## Human gate
 
 Approved: the DeviceHub window visibly rotated on 2026-12-06; P1 opt-in accepted with the focus-theft warning. Multi-device targeting and the final latency are M4-03 acceptance items.

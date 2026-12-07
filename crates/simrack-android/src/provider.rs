@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use simrack_core::record::Recording;
+use simrack_core::rotate::Rotation;
 use simrack_core::{
     BootOptions, Capability, CapabilitySet, CreateOptions, Device, DeviceId, DeviceProvider,
     DeviceState, Platform, SimError,
@@ -496,6 +497,33 @@ impl DeviceProvider for AndroidProvider {
                 adb,
                 &["-s", serial.as_str(), "shell", "rm", "-f", remote.as_str()],
             )
+            .await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(())
+    }
+
+    async fn rotate(&self, device: &Device, direction: Rotation) -> Result<(), SimError> {
+        ensure_android(&device.id)?;
+        let adb = self.sdk.require_adb()?;
+        let serial = self
+            .find_running(device.id.value())
+            .await?
+            .ok_or_else(|| SimError::State("boot the emulator before rotating".to_string()))?;
+        if self.is_headless(&device.name) {
+            return Err(SimError::State(
+                "this emulator was started without a window; reboot it with a window to rotate"
+                    .to_string(),
+            ));
+        }
+
+        // The emulator console rotates clockwise by 90 degrees and has no
+        // direction argument. `left` still cycles once; iOS is the platform
+        // where left/right is exact.
+        let _ = direction;
+        let output = self
+            .run(adb, &["-s", serial.as_str(), "emu", "rotate"])
             .await?;
         if !output.success() {
             return Err(nonzero(output));
@@ -1451,6 +1479,94 @@ mod tests {
         assert_eq!(calls[4].1[3], "kill");
         assert_eq!(calls[6].1[2], "pull");
         assert_eq!(calls[7].1[3], "rm");
+    }
+
+    #[tokio::test]
+    async fn rotate_runs_adb_emu_rotate_once_for_right() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        script_list(
+            &fake,
+            "Pixel_9a\n",
+            "List of devices attached\nemulator-5554\tdevice\n\n",
+        );
+        script_avd_name(&fake, SERIAL, AVD_NAME);
+        fake.script(
+            ToolCommand::new(ADB).args(["-s", SERIAL, "emu", "rotate"]),
+            FakeResponse::ok("OK\n"),
+        );
+
+        let provider = provider(fake.clone(), &temp);
+        provider
+            .rotate(&booted_device(), Rotation::Right)
+            .await
+            .unwrap();
+
+        let calls = fake.calls();
+        assert_eq!(
+            calls.last().unwrap(),
+            &(
+                PathBuf::from(ADB),
+                vec![
+                    OsString::from("-s"),
+                    OsString::from(SERIAL),
+                    OsString::from("emu"),
+                    OsString::from("rotate")
+                ]
+            )
+        );
+        assert_eq!(
+            calls
+                .iter()
+                .filter(|call| call.1.len() > 3 && call.1[3] == "rotate")
+                .count(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn rotate_left_also_cycles_once_on_android() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        script_list(
+            &fake,
+            "Pixel_9a\n",
+            "List of devices attached\nemulator-5554\tdevice\n\n",
+        );
+        script_avd_name(&fake, SERIAL, AVD_NAME);
+        fake.script(
+            ToolCommand::new(ADB).args(["-s", SERIAL, "emu", "rotate"]),
+            FakeResponse::ok("OK\n"),
+        );
+
+        let provider = provider(fake.clone(), &temp);
+        provider
+            .rotate(&booted_device(), Rotation::Left)
+            .await
+            .unwrap();
+
+        let calls = fake.calls();
+        assert_eq!(
+            calls
+                .iter()
+                .filter(|call| call.1.len() > 3 && call.1[3] == "rotate")
+                .count(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn rotate_rejects_a_shutdown_emulator() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        script_list(&fake, "Pixel_9a\n", "List of devices attached\n\n");
+
+        let provider = provider(fake, &temp);
+        let error = provider
+            .rotate(&booted_device(), Rotation::Right)
+            .await
+            .unwrap_err();
+        assert!(matches!(error, SimError::State(_)), "{error:?}");
     }
 
     #[ignore = "boots and kills a real emulator; run with just it-android"]

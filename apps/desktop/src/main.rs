@@ -4,7 +4,7 @@ mod actions;
 mod config;
 mod logging;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -13,10 +13,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use simrack_core::record::{self, RecordMachine, Recording};
+use simrack_core::rotate::{
+    rotation_from_action, Rotation, ACCESSIBILITY_EXPLAINER, FOCUS_WARNING,
+};
 use simrack_core::screenshot;
 use simrack_core::{
     Command, Device, DeviceId, DeviceProvider, DeviceState, Dispatcher, Handle as RefreshHandle,
-    RefreshEngine, SimError, Store,
+    Platform, RefreshEngine, SimError, Store,
 };
 use simrack_proc::{RealRunner, ToolCommand, ToolRunner};
 use simrack_ui::console::{console_capabilities, ConsoleModel};
@@ -39,6 +42,13 @@ thread_local! {
     static LAST_SCREENSHOT: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
     static PROVIDERS: RefCell<Option<Providers>> = const { RefCell::new(None) };
     static RECORDINGS: RefCell<HashMap<DeviceId, ActiveRecording>> = RefCell::new(HashMap::new());
+    static IOS_ROTATE_OPT_IN: Cell<bool> = const { Cell::new(false) };
+    static DIALOG_INTENT: RefCell<Option<DialogIntent>> = const { RefCell::new(None) };
+}
+
+enum DialogIntent {
+    EnableIosRotate(Device, Rotation),
+    OpenAccessibility,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -183,6 +193,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let weak = ui.as_weak();
     let action_handle = handle.clone();
     ui.on_dialog_confirmed(move || {
+        let intent = DIALOG_INTENT.with(|slot| slot.borrow_mut().take());
+        if let Some(intent) = intent {
+            match intent {
+                DialogIntent::EnableIosRotate(device, direction) => {
+                    IOS_ROTATE_OPT_IN.with(|flag| flag.set(true));
+                    if let Some(ui) = weak.upgrade() {
+                        PALETTE.with(|palette| palette.borrow_mut().set_ios_rotate(true));
+                        refresh_console(&ui);
+                        execute_rotate(&ui, device, direction, &action_handle);
+                    }
+                }
+                DialogIntent::OpenAccessibility => {
+                    let handle = action_handle.clone();
+                    handle.spawn(async move {
+                        let _ = RealRunner
+                            .run(ToolCommand::new("open").arg(
+                                "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+                            ))
+                            .await;
+                    });
+                }
+            }
+            return;
+        }
+
         let pending = ACTIONS.with(|slot| {
             slot.borrow_mut()
                 .as_mut()
@@ -198,6 +233,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     ui.on_dialog_cancelled(|| {
+        DIALOG_INTENT.with(|slot| {
+            *slot.borrow_mut() = None;
+        });
         ACTIONS.with(|slot| {
             if let Some(controller) = slot.borrow_mut().as_mut() {
                 controller.take_pending();
@@ -318,6 +356,11 @@ fn handle_action(ui: &MainWindow, action: &str, handle: &Handle) {
 
     if action == "screenshot" {
         execute_screenshot(ui, device, handle);
+        return;
+    }
+
+    if let Some(direction) = rotation_from_action(action) {
+        request_rotate(ui, device, direction, handle);
         return;
     }
 
@@ -651,6 +694,124 @@ fn recording_path(device_name: &str) -> Result<PathBuf, String> {
     ))
 }
 
+fn request_rotate(ui: &MainWindow, device: Device, direction: Rotation, handle: &Handle) {
+    if device.state != DeviceState::Booted {
+        show_toast(ui, "Boot the device before rotating".to_string(), "", "");
+        return;
+    }
+
+    if device.platform == Platform::Ios {
+        if !simrack_ios::accessibility_trusted() {
+            open_accessibility_dialog(ui);
+            return;
+        }
+        if !IOS_ROTATE_OPT_IN.with(|flag| flag.get()) {
+            open_rotate_optin_dialog(ui, device, direction);
+            return;
+        }
+    }
+
+    execute_rotate(ui, device, direction, handle);
+}
+
+fn open_rotate_optin_dialog(ui: &MainWindow, device: Device, direction: Rotation) {
+    DIALOG_INTENT.with(|slot| {
+        *slot.borrow_mut() = Some(DialogIntent::EnableIosRotate(device, direction));
+    });
+    ui.set_dialog_title("Enable iOS rotation?".into());
+    ui.set_dialog_message(
+        format!(
+            "{FOCUS_WARNING}\n\n\
+             Rotation selects the simulator in DeviceHub and sends a rotation keystroke \
+             using macOS Accessibility. This opt-in lasts until SimRack is relaunched."
+        )
+        .into(),
+    );
+    ui.set_dialog_confirm_label("Enable & rotate".into());
+    ui.set_dialog_destructive(false);
+    ui.set_dialog_open(true);
+}
+
+fn open_accessibility_dialog(ui: &MainWindow) {
+    DIALOG_INTENT.with(|slot| {
+        *slot.borrow_mut() = Some(DialogIntent::OpenAccessibility);
+    });
+    ui.set_dialog_title("Accessibility permission required".into());
+    ui.set_dialog_message(ACCESSIBILITY_EXPLAINER.into());
+    ui.set_dialog_confirm_label("Open Settings".into());
+    ui.set_dialog_destructive(false);
+    ui.set_dialog_open(true);
+}
+
+fn execute_rotate(ui: &MainWindow, device: Device, direction: Rotation, handle: &Handle) {
+    let id = device.id.clone();
+    let started = ACTIONS.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let controller = slot.as_mut()?;
+        controller.try_start(&id).then_some(())
+    });
+    if started.is_none() {
+        return;
+    }
+
+    let provider = PROVIDERS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|providers| providers.for_id(&id).clone())
+    });
+    let Some(provider) = provider else {
+        return;
+    };
+
+    CONSOLE.with(|console| console.borrow_mut().set_busy(Some("rotate")));
+    let weak = ui.as_weak();
+    let name = device.name.clone();
+    let task_device = device.clone();
+    let ios = device.platform == Platform::Ios;
+
+    handle.spawn(async move {
+        let began = Instant::now();
+        let result = provider.rotate(&task_device, direction).await;
+        let elapsed_ms = began.elapsed().as_millis() as u64;
+
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                ACTIONS.with(|slot| {
+                    if let Some(controller) = slot.borrow_mut().as_mut() {
+                        controller.finish(&id);
+                    }
+                });
+                CONSOLE.with(|console| console.borrow_mut().set_busy(None));
+                REFRESH.with(|slot| {
+                    if let Some(refresh) = slot.borrow().as_ref() {
+                        refresh.request_refresh();
+                    }
+                });
+                tracing::info!(elapsed_ms, "rotate");
+
+                match result {
+                    Ok(()) => {
+                        let fix = if ios { FOCUS_WARNING } else { "" };
+                        show_toast(&ui, format!("Rotated {name}"), fix, "");
+                    }
+                    Err(error) => {
+                        let details = match &error {
+                            SimError::NonZeroExit { stderr, .. } => stderr.clone(),
+                            _ => error.to_string(),
+                        };
+                        show_toast(
+                            &ui,
+                            error.user_message(),
+                            &error.fix_hint().unwrap_or_default(),
+                            &details,
+                        );
+                    }
+                }
+            }
+        });
+    });
+}
+
 fn execute_screenshot(ui: &MainWindow, device: Device, handle: &Handle) {
     tracing::info!(id = %device.id, "starting screenshot");
     if device.state != DeviceState::Booted {
@@ -896,9 +1057,10 @@ fn apply_sidebar_selection(ui: &MainWindow) {
 
 fn refresh_console(ui: &MainWindow) {
     let selected = SIDEBAR.with(|model| model.borrow().selected_device());
+    let ios_rotate = IOS_ROTATE_OPT_IN.with(|flag| flag.get());
     let capabilities = selected
         .as_ref()
-        .map(|device| console_capabilities(device.platform))
+        .map(|device| console_capabilities(device.platform, ios_rotate))
         .unwrap_or_default();
 
     CONSOLE.with(|console| {

@@ -9,6 +9,7 @@ use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use simrack_core::record::Recording;
+use simrack_core::rotate::Rotation;
 use simrack_core::{
     BootOptions, Capability, CapabilitySet, CreateOptions, Device, DeviceId, DeviceProvider,
     DeviceState, Platform, SimError,
@@ -312,6 +313,60 @@ impl DeviceProvider for IosProvider {
         self.wait_for_exit(recording.pid).await
     }
 
+    async fn rotate(&self, device: &Device, direction: Rotation) -> Result<(), SimError> {
+        ensure_ios(&device.id)?;
+        self.ensure_booted(&device.id).await?;
+
+        // DeviceHub may still be launching after a boot; retry the script while
+        // it has no window yet.
+        let mut attempts = 0;
+        loop {
+            attempts += 1;
+            let output = self
+                .execute(rotate_command(&device.name, direction))
+                .await?;
+            if output.success() {
+                return Ok(());
+            }
+
+            let stderr = output.stderr_lossy();
+            let launching = stderr.contains("Invalid index")
+                || stderr.contains("Can’t get window")
+                || stderr.contains("Can't get window");
+            if launching && attempts < 5 {
+                sleep(Duration::from_millis(400)).await;
+                continue;
+            }
+
+            if stderr.contains("not found in the DeviceHub sidebar") {
+                return Err(SimError::State(format!(
+                    "DeviceHub has no sidebar entry for {}. Open the simulator in DeviceHub first.",
+                    device.name
+                )));
+            }
+            if stderr.contains("more than one DeviceHub sidebar row") {
+                return Err(SimError::State(format!(
+                    "more than one booted simulator is named {}. Rename one in DeviceHub, then retry.",
+                    device.name
+                )));
+            }
+            if stderr.contains("Accessibility")
+                || stderr.contains("assistive")
+                || stderr.contains("not allowed")
+            {
+                return Err(SimError::Permission(
+                    "Accessibility is needed to rotate an iOS simulator".to_string(),
+                ));
+            }
+            if stderr.contains("Can’t get application \"DeviceHub\"")
+                || stderr.contains("Can't get application \"DeviceHub\"")
+            {
+                return Err(SimError::NotFound("DeviceHub".to_string()));
+            }
+            return Err(nonzero(output));
+        }
+    }
+
     async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError> {
         if !valid_name(&options.name) {
             return Err(SimError::InvalidInput(format!(
@@ -405,6 +460,76 @@ fn simctl(args: &[&str]) -> ToolCommand {
 
 fn open_device_hub(udid: &str) -> ToolCommand {
     ToolCommand::new("open").args(["-a", "DeviceHub", "--args", "-CurrentDeviceUDID", udid])
+}
+
+/// Public-UI rotation for DeviceHub (ADR 0003). The device name and key code
+/// are passed as `osascript` arguments, never interpolated into the script, so
+/// hostile device names cannot inject AppleScript.
+const ROTATE_SCRIPT: &str = r#"on run argv
+  set deviceName to item 1 of argv
+  set kc to (item 2 of argv) as integer
+  tell application "DeviceHub" to activate
+  tell application "System Events"
+    tell process "DeviceHub"
+      set winName to (get name of window 1) as text
+      if not (winName starts with deviceName) then
+        set els to (entire contents of window 1)
+        set foundRows to {}
+        repeat with e in els
+          set nm to ""
+          try
+            set nm to (get name of e) as text
+          end try
+          if nm is deviceName then
+            try
+              set cellEl to (get value of attribute "AXParent" of e)
+              if (get role of cellEl) is "AXCell" then
+                set rowEl to (get value of attribute "AXParent" of cellEl)
+                if (get role of rowEl) is "AXRow" then
+                  set end of foundRows to rowEl
+                end if
+              end if
+            end try
+          end if
+        end repeat
+        if (count of foundRows) is 0 then error "simrack: device not found in the DeviceHub sidebar"
+        if (count of foundRows) > 1 then error "simrack: more than one DeviceHub sidebar row matches this device"
+        set selected of (item 1 of foundRows) to true
+        delay 0.2
+      end if
+    end tell
+  end tell
+  tell application "System Events"
+    key code kc using command down
+  end tell
+  return "ok"
+end run"#;
+
+fn rotate_command(device_name: &str, direction: Rotation) -> ToolCommand {
+    ToolCommand::new("osascript")
+        .arg("-e")
+        .arg(ROTATE_SCRIPT)
+        .arg(device_name)
+        .arg(direction.keycode().to_string())
+}
+
+/// Whether the current process may drive other apps with the Accessibility API.
+/// This check never prompts; the UI shows its own explainer and System Settings
+/// button before the user retries.
+#[cfg(target_os = "macos")]
+pub fn accessibility_trusted() -> bool {
+    #[link(name = "ApplicationServices", kind = "framework")]
+    extern "C" {
+        fn AXIsProcessTrusted() -> u8;
+    }
+
+    // SAFETY: no arguments and no pointers; reads a process-wide TCC flag.
+    unsafe { AXIsProcessTrusted() != 0 }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn accessibility_trusted() -> bool {
+    false
 }
 
 fn nonzero(output: ToolOutput) -> SimError {
@@ -531,6 +656,21 @@ mod tests {
         format!(
             r#"{{"devices":{{"com.apple.CoreSimulator.SimRuntime.iOS-26-2":[{{"udid":"{IOS_UDID}","name":"iPhone","state":"{state}","isAvailable":true}}]}}}}"#
         )
+    }
+
+    fn booted_device(name: &str) -> Device {
+        Device {
+            id: ios_id(),
+            platform: Platform::Ios,
+            name: name.to_string(),
+            os_version: "iOS 26.2".to_string(),
+            model: "iPad".to_string(),
+            state: DeviceState::Booted,
+            disk_bytes: None,
+            last_used: None,
+            pinned: false,
+            serial: None,
+        }
     }
 
     fn script_lifecycle(fake: &FakeRunner, boot_stderr: Option<&str>) {
@@ -903,6 +1043,79 @@ mod tests {
                 call("kill", &["-0", "4242"])
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn rotate_passes_the_device_name_as_an_osascript_argument() {
+        let fake = FakeRunner::new();
+        fake.script(
+            command("devices"),
+            FakeResponse::ok(devices_with_state("Booted")),
+        );
+        let hostile = r#"iPad " & (do shell script "echo pwned") & ""#;
+        fake.script(
+            rotate_command(hostile, Rotation::Right),
+            FakeResponse::ok("ok\n"),
+        );
+
+        provider(fake.clone())
+            .rotate(&booted_device(hostile), Rotation::Right)
+            .await
+            .unwrap();
+
+        let calls = fake.calls();
+        assert_eq!(
+            calls[0],
+            call("xcrun", &["simctl", "list", "-j", "devices"])
+        );
+        assert_eq!(calls[1].0, PathBuf::from("osascript"));
+        assert_eq!(calls[1].1[0], "-e");
+        assert_eq!(calls[1].1[1], ROTATE_SCRIPT);
+        assert_eq!(calls[1].1[2], hostile);
+        assert_eq!(calls[1].1[3], "124");
+        assert!(
+            !ROTATE_SCRIPT.contains("pwned"),
+            "the device name must not be interpolated into the script"
+        );
+    }
+
+    #[tokio::test]
+    async fn rotate_left_uses_the_left_arrow_keycode() {
+        let fake = FakeRunner::new();
+        fake.script(
+            command("devices"),
+            FakeResponse::ok(devices_with_state("Booted")),
+        );
+        fake.script(
+            rotate_command("iPhone", Rotation::Left),
+            FakeResponse::ok("ok\n"),
+        );
+
+        provider(fake.clone())
+            .rotate(&booted_device("iPhone"), Rotation::Left)
+            .await
+            .unwrap();
+
+        assert_eq!(fake.calls()[1].1[3], "123");
+    }
+
+    #[tokio::test]
+    async fn rotate_maps_a_missing_device_hub_row_to_a_state_error() {
+        let fake = FakeRunner::new();
+        fake.script(
+            command("devices"),
+            FakeResponse::ok(devices_with_state("Booted")),
+        );
+        fake.script(
+            rotate_command("iPhone", Rotation::Right),
+            FakeResponse::failed(1, "simrack: device not found in the DeviceHub sidebar\n"),
+        );
+
+        let error = provider(fake)
+            .rotate(&booted_device("iPhone"), Rotation::Right)
+            .await
+            .unwrap_err();
+        assert!(matches!(error, SimError::State(_)), "{error:?}");
     }
 
     #[tokio::test]

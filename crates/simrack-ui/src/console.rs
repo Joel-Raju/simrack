@@ -9,7 +9,7 @@ use crate::ConsoleKey;
 
 /// Capabilities the console advertises per platform. M4 replaces these with the
 /// provider's actual capability set as implementations land.
-pub fn console_capabilities(platform: Platform) -> CapabilitySet {
+pub fn console_capabilities(platform: Platform, ios_rotate: bool) -> CapabilitySet {
     let mut capabilities: CapabilitySet = [
         Capability::Boot,
         Capability::Shutdown,
@@ -23,7 +23,7 @@ pub fn console_capabilities(platform: Platform) -> CapabilitySet {
     .collect();
 
     // iOS rotation remains P1 opt-in via DeviceHub (ADR 0003).
-    if platform == Platform::Android {
+    if platform == Platform::Android || (platform == Platform::Ios && ios_rotate) {
         capabilities.insert(Capability::Rotate);
     }
     capabilities
@@ -71,7 +71,7 @@ const ACTIONS: &[Action] = &[
         id: "rotate",
         capability: Capability::Rotate,
         label: "Rotate",
-        hint: "⌘←",
+        hint: "⌘→",
         destructive: false,
     },
     Action {
@@ -277,6 +277,7 @@ fn busy_label(action: &str) -> &'static str {
         "boot" => "Booting…",
         "shutdown" => "Shutting down…",
         "restart" => "Restarting…",
+        "rotate" => "Rotating…",
         "wipe" => "Wiping…",
         "delete" => "Deleting…",
         _ => "Working…",
@@ -312,7 +313,7 @@ mod tests {
 
     fn console_for(device: &Device) -> ConsoleModel {
         let mut console = ConsoleModel::new();
-        let capabilities = console_capabilities(device.platform);
+        let capabilities = console_capabilities(device.platform, false);
         console.update(Some(device), &capabilities);
         console
     }
@@ -410,6 +411,22 @@ mod tests {
     }
 
     #[test]
+    fn console_advertises_ios_rotate_only_after_opt_in() {
+        let booted = device("iPhone 17 Pro", Platform::Ios, DeviceState::Booted);
+
+        let mut off = ConsoleModel::new();
+        off.update(Some(&booted), &console_capabilities(Platform::Ios, false));
+        assert!(!off.keys().iter().any(|key| key.id == "rotate"));
+
+        let mut on = ConsoleModel::new();
+        on.update(Some(&booted), &console_capabilities(Platform::Ios, true));
+        assert!(on
+            .keys()
+            .iter()
+            .any(|key| key.id == "rotate" && key.enabled));
+    }
+
+    #[test]
     fn console_hides_unsupported_capabilities() {
         let device = device("Pixel 9a", Platform::Android, DeviceState::Booted);
         let capabilities: CapabilitySet =
@@ -433,7 +450,10 @@ mod tests {
     fn console_booting_state_has_no_primary() {
         let mut console = ConsoleModel::new();
         let device = device("Pixel 9a", Platform::Android, DeviceState::Booting);
-        console.update(Some(&device), &console_capabilities(Platform::Android));
+        console.update(
+            Some(&device),
+            &console_capabilities(Platform::Android, false),
+        );
         assert_eq!(console.keys().iter().filter(|key| key.primary).count(), 0);
         assert!(console
             .keys()

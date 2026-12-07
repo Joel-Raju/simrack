@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use serde::Deserialize;
+use simrack_core::rotate::Rotation;
 use simrack_core::{
     BootOptions, Capability, CapabilitySet, CreateOptions, Device, DeviceId, DeviceProvider,
     DeviceState, Platform, SimError,
@@ -216,6 +217,15 @@ impl DeviceProvider for FakeProvider {
         }
 
         std::fs::write(out, PNG_1X1)?;
+        Ok(())
+    }
+
+    async fn rotate(&self, device: &Device, _direction: Rotation) -> Result<(), SimError> {
+        if device.state != DeviceState::Booted {
+            return Err(SimError::State(
+                "boot the device before rotating".to_string(),
+            ));
+        }
         Ok(())
     }
 
