@@ -12,10 +12,11 @@ use async_trait::async_trait;
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 use simrack_core::env::{self, EnvCheck, EnvCommand, EnvInputs, EnvOutput, EnvRunner};
+use simrack_core::record::{self, Recording};
 use simrack_core::screenshot;
 use simrack_core::{
     BootOptions, Command, Device, DeviceId, DeviceProvider, DeviceState, Dispatcher, Event,
-    SimError, Store,
+    Platform, SimError, Store,
 };
 use simrack_proc::{RealRunner, ToolCommand, ToolRunner};
 use tokio::time::sleep;
@@ -105,6 +106,12 @@ enum Commands {
         yes: bool,
     },
 
+    /// Start or stop screen recording.
+    Record {
+        #[command(subcommand)]
+        command: RecordCommand,
+    },
+
     /// Take a screenshot of a booted device.
     Screenshot {
         /// Device id, UDID/AVD name, exact name, or unique prefix.
@@ -117,6 +124,25 @@ enum Commands {
         /// Copy the screenshot to the clipboard.
         #[arg(long)]
         clipboard: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum RecordCommand {
+    /// Start recording a booted device.
+    Start {
+        /// Device id, UDID/AVD name, exact name, or unique prefix.
+        device: String,
+
+        /// Output path (defaults to ~/Pictures/SimRack/...).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+    },
+
+    /// Stop recording and finalize the file.
+    Stop {
+        /// Device id, UDID/AVD name, exact name, or unique prefix.
+        device: String,
     },
 }
 
@@ -141,6 +167,13 @@ impl Providers {
                 RealRunner,
             ))),
         })
+    }
+
+    fn for_id(&self, id: &DeviceId) -> &Arc<dyn DeviceProvider> {
+        match id.platform() {
+            Platform::Ios => &self.ios,
+            Platform::Android => &self.android,
+        }
     }
 
     /// List both platforms. One failing platform does not hide the other; the
@@ -265,6 +298,74 @@ async fn run(cli: Cli) -> Result<(), Failure> {
             print_success(&cli, "delete", "Deleted", &id)
         }
 
+        Commands::Record { command } => match command {
+            RecordCommand::Start { device, out } => {
+                let id = resolve(devices, device)?;
+                let target = find_device(devices, &id)?;
+                let path = match out {
+                    Some(path) => path.clone(),
+                    None => record::output_path(
+                        &screenshot_directory()?,
+                        &target.name,
+                        screenshot::now(),
+                    ),
+                };
+                create_parent(&path)?;
+                let recording = providers
+                    .for_id(&id)
+                    .start_recording(&id, &path)
+                    .await
+                    .map_err(Failure::from_sim)?;
+                let state = recording_state_path(&id)?;
+                write_recording_state(&state, &recording)?;
+                if cli.json {
+                    println!(
+                        "{}",
+                        serde_json::to_string(&StartRecordingJson {
+                            ok: true,
+                            id: id.to_string(),
+                            path: path.display().to_string(),
+                            pid_file: state.display().to_string(),
+                        })
+                        .map_err(|error| Failure::error(format!(
+                            "could not encode JSON: {error}"
+                        )))?
+                    );
+                } else if !cli.quiet {
+                    println!("{}", path.display());
+                    println!("{}", state.display());
+                }
+                Ok(())
+            }
+            RecordCommand::Stop { device } => {
+                let id = resolve(devices, device)?;
+                let state = recording_state_path(&id)?;
+                let recording = read_recording_state(&state)?;
+                providers
+                    .for_id(&id)
+                    .stop_recording(&id, &recording)
+                    .await
+                    .map_err(Failure::from_sim)?;
+                std::fs::remove_file(&state).ok();
+                if cli.json {
+                    println!(
+                        "{}",
+                        serde_json::to_string(&ScreenshotJson {
+                            ok: true,
+                            id: id.to_string(),
+                            path: recording.out.display().to_string(),
+                        })
+                        .map_err(|error| Failure::error(format!(
+                            "could not encode JSON: {error}"
+                        )))?
+                    );
+                } else if !cli.quiet {
+                    println!("{}", recording.out.display());
+                }
+                Ok(())
+            }
+        },
+
         Commands::Screenshot {
             device,
             out,
@@ -319,6 +420,74 @@ async fn run(cli: Cli) -> Result<(), Failure> {
             Ok(())
         }
     }
+}
+
+fn create_parent(path: &Path) -> Result<(), Failure> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|error| {
+                Failure::error(format!("could not create output directory: {error}"))
+            })?;
+        }
+    }
+    Ok(())
+}
+
+fn recording_state_path(id: &DeviceId) -> Result<PathBuf, Failure> {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| Failure::error("HOME is not set".to_string()))?;
+    let directory = home.join("Library/Application Support/SimRack/recordings");
+    std::fs::create_dir_all(&directory).map_err(|error| {
+        Failure::error(format!("could not create recording state dir: {error}"))
+    })?;
+    Ok(directory.join(format!(
+        "{}-{}.state",
+        id.platform().id_prefix(),
+        screenshot::sanitize_name(id.value())
+    )))
+}
+
+fn write_recording_state(path: &Path, recording: &Recording) -> Result<(), Failure> {
+    let text = format!(
+        "pid={}\nout={}\nserial={}\nremote={}\n",
+        recording.pid,
+        recording.out.display(),
+        recording.serial.as_deref().unwrap_or(""),
+        recording.remote.as_deref().unwrap_or("")
+    );
+    std::fs::write(path, text)
+        .map_err(|error| Failure::error(format!("could not write recording state: {error}")))
+}
+
+fn read_recording_state(path: &Path) -> Result<Recording, Failure> {
+    let text = std::fs::read_to_string(path).map_err(|_| {
+        Failure::error(format!(
+            "no recording in progress (missing {})",
+            path.display()
+        ))
+    })?;
+    let mut pid = None;
+    let mut out = None;
+    let mut serial = None;
+    let mut remote = None;
+    for line in text.lines() {
+        if let Some((key, value)) = line.split_once('=') {
+            match key {
+                "pid" => pid = value.parse::<u32>().ok(),
+                "out" => out = Some(PathBuf::from(value)),
+                "serial" if !value.is_empty() => serial = Some(value.to_string()),
+                "remote" if !value.is_empty() => remote = Some(value.to_string()),
+                _ => {}
+            }
+        }
+    }
+    Ok(Recording {
+        pid: pid.ok_or_else(|| Failure::error("recording state has no pid".to_string()))?,
+        out: out.ok_or_else(|| Failure::error("recording state has no output path".to_string()))?,
+        serial,
+        remote,
+    })
 }
 
 fn screenshot_directory() -> Result<PathBuf, Failure> {
@@ -524,6 +693,14 @@ struct ScreenshotJson {
     ok: bool,
     id: String,
     path: String,
+}
+
+#[derive(Serialize)]
+struct StartRecordingJson {
+    ok: bool,
+    id: String,
+    path: String,
+    pid_file: String,
 }
 
 #[derive(Serialize)]

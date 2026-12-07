@@ -5,14 +5,17 @@ mod config;
 mod logging;
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use simrack_core::record::{self, RecordMachine, Recording};
 use simrack_core::screenshot;
 use simrack_core::{
-    Command, Device, DeviceProvider, DeviceState, Dispatcher, Handle as RefreshHandle,
+    Command, Device, DeviceId, DeviceProvider, DeviceState, Dispatcher, Handle as RefreshHandle,
     RefreshEngine, SimError, Store,
 };
 use simrack_proc::{RealRunner, ToolCommand, ToolRunner};
@@ -34,6 +37,8 @@ thread_local! {
     static ACTIONS: RefCell<Option<ActionController>> = const { RefCell::new(None) };
     static REFRESH: RefCell<Option<RefreshHandle>> = const { RefCell::new(None) };
     static LAST_SCREENSHOT: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    static PROVIDERS: RefCell<Option<Providers>> = const { RefCell::new(None) };
+    static RECORDINGS: RefCell<HashMap<DeviceId, ActiveRecording>> = RefCell::new(HashMap::new());
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -68,6 +73,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
 
     let providers = Providers::from_env()?;
+    PROVIDERS.with(|slot| *slot.borrow_mut() = Some(providers.clone()));
     let dispatcher = Dispatcher::new(providers.ios.clone(), providers.android.clone());
     ACTIONS.with(|slot| {
         *slot.borrow_mut() = Some(ActionController::new(
@@ -225,6 +231,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     ui.run()?;
 
+    let recordings: Vec<_> = RECORDINGS.with(|slot| slot.borrow_mut().drain().collect());
+    for (id, mut active) in recordings {
+        active.active.store(false, Ordering::SeqCst);
+        if let Ok(true) = active.machine.quit() {
+            if let Some(provider) = PROVIDERS.with(|slot| {
+                slot.borrow()
+                    .as_ref()
+                    .map(|providers| providers.for_id(&id).clone())
+            }) {
+                let _ = runtime.block_on(provider.stop_recording(&id, &active.recording));
+            }
+        }
+    }
+
     if let Some(refresh) = REFRESH.with(|slot| slot.borrow_mut().take()) {
         runtime.block_on(refresh.stop());
     }
@@ -232,6 +252,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+struct ActiveRecording {
+    recording: Recording,
+    machine: RecordMachine,
+    started: Instant,
+    active: Arc<AtomicBool>,
+}
+
+#[derive(Clone)]
 struct Providers {
     ios: Arc<dyn DeviceProvider>,
     android: Arc<dyn DeviceProvider>,
@@ -258,6 +286,13 @@ impl Providers {
     fn all(&self) -> Vec<Arc<dyn DeviceProvider>> {
         vec![self.ios.clone(), self.android.clone()]
     }
+
+    fn for_id(&self, id: &DeviceId) -> &Arc<dyn DeviceProvider> {
+        match id.platform() {
+            simrack_core::Platform::Ios => &self.ios,
+            simrack_core::Platform::Android => &self.android,
+        }
+    }
 }
 
 fn handle_action(ui: &MainWindow, action: &str, handle: &Handle) {
@@ -273,6 +308,11 @@ fn handle_action(ui: &MainWindow, action: &str, handle: &Handle) {
             .is_some_and(|controller| controller.is_busy(&device.id))
     }) {
         tracing::warn!("console action ignored: device already busy");
+        return;
+    }
+
+    if action == "record" {
+        toggle_recording(ui, device, handle);
         return;
     }
 
@@ -408,6 +448,207 @@ fn show_toast(ui: &MainWindow, message: String, fix: &str, details: &str) {
     ui.set_toast_details(details.into());
     ui.set_toast_can_reveal(false);
     ui.set_toast_visible(true);
+}
+
+fn toggle_recording(ui: &MainWindow, device: Device, handle: &Handle) {
+    let id = device.id.clone();
+
+    if let Some(active) = RECORDINGS.with(|slot| slot.borrow_mut().remove(&id)) {
+        active.active.store(false, Ordering::SeqCst);
+        let mut machine = active.machine;
+        let _ = machine.stop();
+        let provider = PROVIDERS.with(|slot| {
+            slot.borrow()
+                .as_ref()
+                .map(|providers| providers.for_id(&id).clone())
+        });
+        let Some(provider) = provider else {
+            return;
+        };
+
+        CONSOLE.with(|console| {
+            console
+                .borrow_mut()
+                .set_recording(Some(active.started.elapsed()));
+        });
+        let weak = ui.as_weak();
+        let recording = active.recording.clone();
+        let stop_id = id.clone();
+        handle.spawn(async move {
+            let result = provider.stop_recording(&stop_id, &recording).await;
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = weak.upgrade() {
+                    CONSOLE.with(|console| console.borrow_mut().set_recording(None));
+                    match result {
+                        Ok(()) => {
+                            LAST_SCREENSHOT
+                                .with(|slot| *slot.borrow_mut() = Some(recording.out.clone()));
+                            show_toast(&ui, "Recording saved".to_string(), "", "");
+                            ui.set_toast_can_reveal(true);
+                        }
+                        Err(error) => {
+                            let details = match &error {
+                                SimError::NonZeroExit { stderr, .. } => stderr.clone(),
+                                _ => error.to_string(),
+                            };
+                            show_toast(
+                                &ui,
+                                error.user_message(),
+                                &error.fix_hint().unwrap_or_default(),
+                                &details,
+                            );
+                        }
+                    }
+                }
+            });
+        });
+        return;
+    }
+
+    if device.state != DeviceState::Booted {
+        show_toast(ui, "Boot the device before recording".to_string(), "", "");
+        return;
+    }
+
+    let path = match recording_path(&device.name) {
+        Ok(path) => path,
+        Err(error) => {
+            show_toast(ui, error, "", "");
+            return;
+        }
+    };
+    let provider = PROVIDERS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|providers| providers.for_id(&device.id).clone())
+    });
+    let Some(provider) = provider else {
+        return;
+    };
+    if !ACTIONS.with(|slot| {
+        slot.borrow_mut()
+            .as_mut()
+            .is_some_and(|controller| controller.try_start(&id))
+    }) {
+        return;
+    }
+
+    CONSOLE.with(|console| console.borrow_mut().set_busy(Some("record")));
+    let weak = ui.as_weak();
+    let ticker_handle = handle.clone();
+    let ticker_active = Arc::new(AtomicBool::new(true));
+    let ticker_flag = Arc::clone(&ticker_active);
+    let started = Instant::now();
+    let start_id = id.clone();
+
+    handle.spawn(async move {
+        let result = provider.start_recording(&start_id, &path).await;
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                ACTIONS.with(|slot| {
+                    if let Some(controller) = slot.borrow_mut().as_mut() {
+                        controller.finish(&start_id);
+                    }
+                });
+                CONSOLE.with(|console| console.borrow_mut().set_busy(None));
+
+                match result {
+                    Ok(recording) => {
+                        let mut machine = RecordMachine::new();
+                        let _ = machine.start();
+                        RECORDINGS.with(|slot| {
+                            slot.borrow_mut().insert(
+                                start_id.clone(),
+                                ActiveRecording {
+                                    recording,
+                                    machine,
+                                    started,
+                                    active: Arc::clone(&ticker_flag),
+                                },
+                            );
+                        });
+                        CONSOLE.with(|console| {
+                            console.borrow_mut().set_recording(Some(Duration::ZERO));
+                        });
+                        show_toast(&ui, "Recording started".to_string(), "", "");
+                        let weak = ui.as_weak();
+                        ticker_handle.spawn(record_ticker(start_id, ticker_flag, weak));
+                    }
+                    Err(error) => {
+                        let details = match &error {
+                            SimError::NonZeroExit { stderr, .. } => stderr.clone(),
+                            _ => error.to_string(),
+                        };
+                        show_toast(
+                            &ui,
+                            error.user_message(),
+                            &error.fix_hint().unwrap_or_default(),
+                            &details,
+                        );
+                    }
+                }
+            }
+        });
+    });
+}
+
+async fn record_ticker(id: DeviceId, active: Arc<AtomicBool>, weak: slint::Weak<MainWindow>) {
+    let mut interval = tokio::time::interval(Duration::from_secs(1));
+    let mut warned = false;
+    loop {
+        interval.tick().await;
+        if !active.load(Ordering::SeqCst) {
+            break;
+        }
+        let elapsed = RECORDINGS.with(|slot| {
+            slot.borrow()
+                .get(&id)
+                .map(|recording| recording.started.elapsed())
+        });
+        let Some(elapsed) = elapsed else {
+            break;
+        };
+        let warn = !warned
+            && id.platform() == simrack_core::Platform::Android
+            && elapsed >= Duration::from_secs(170);
+        if warn {
+            warned = true;
+        }
+        let weak = weak.clone();
+        if slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                CONSOLE.with(|console| {
+                    console.borrow_mut().set_recording(Some(elapsed));
+                });
+                if warn {
+                    show_toast(
+                        &ui,
+                        "Android recordings stop at 3 minutes".to_string(),
+                        "Stop now to finalize the file.",
+                        "",
+                    );
+                }
+            }
+        })
+        .is_err()
+        {
+            break;
+        }
+    }
+}
+
+fn recording_path(device_name: &str) -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| "HOME is not set".to_string())?;
+    let directory = record::default_directory(&home);
+    std::fs::create_dir_all(&directory)
+        .map_err(|error| format!("could not create recording directory: {error}"))?;
+    Ok(record::output_path(
+        &directory,
+        device_name,
+        screenshot::now(),
+    ))
 }
 
 fn execute_screenshot(ui: &MainWindow, device: Device, handle: &Handle) {

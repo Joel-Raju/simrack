@@ -7,6 +7,7 @@ mod dispatch;
 mod domain;
 mod error;
 mod provider;
+pub mod record;
 mod refresh;
 pub mod screenshot;
 mod store;

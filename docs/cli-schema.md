@@ -44,6 +44,10 @@ flag and write a single object:
 `simrack screenshot <device>` writes the PNG path. With `--json` it writes
 `{ "ok": true, "id": "...", "path": "..." }`.
 
+`simrack record start <device> [-o path]` prints the output path and PID/state
+file; `simrack record stop <device>` finalizes the file. The state file lives
+under `~/Library/Application Support/SimRack/recordings/`.
+
 ## `doctor --json`
 
 `simrack doctor --json` writes an array of environment checks:

@@ -107,6 +107,7 @@ pub struct ConsoleModel {
     last_device: Option<Device>,
     last_capabilities: CapabilitySet,
     busy: Option<String>,
+    recording: Option<std::time::Duration>,
 }
 
 impl Default for ConsoleModel {
@@ -127,6 +128,7 @@ impl ConsoleModel {
             last_device: None,
             last_capabilities: CapabilitySet::new(),
             busy: None,
+            recording: None,
         }
     }
 
@@ -167,6 +169,11 @@ impl ConsoleModel {
         self.rebuild();
     }
 
+    pub fn set_recording(&mut self, elapsed: Option<std::time::Duration>) {
+        self.recording = elapsed;
+        self.rebuild();
+    }
+
     fn rebuild(&mut self) {
         let Some(device) = self.last_device.clone() else {
             self.visible = false;
@@ -175,6 +182,7 @@ impl ConsoleModel {
             self.caption.clear();
             self.keys.clear();
             self.busy = None;
+            self.recording = None;
             self.model.set_vec(Vec::new());
             return;
         };
@@ -226,6 +234,17 @@ impl ConsoleModel {
                 }
             })
             .collect();
+
+        if let Some(elapsed) = self.recording {
+            for key in &mut self.keys {
+                if key.id == "record" {
+                    key.label =
+                        format!("Stop · {}", simrack_core::record::format_elapsed(elapsed)).into();
+                    key.primary = false;
+                    key.enabled = true;
+                }
+            }
+        }
 
         if let Some(busy) = &self.busy {
             for key in &mut self.keys {

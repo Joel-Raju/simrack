@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
+use simrack_core::record::Recording;
 use simrack_core::{
     BootOptions, Capability, CapabilitySet, CreateOptions, Device, DeviceId, DeviceProvider,
     DeviceState, Platform, SimError,
@@ -97,6 +98,24 @@ impl AndroidProvider {
             }
         }
         Ok(None)
+    }
+
+    async fn wait_for_exit(&self, pid: u32) -> Result<(), SimError> {
+        let pid = pid.to_string();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let output = self
+                .runner
+                .run(ToolCommand::new("kill").args(["-0", pid.as_str()]))
+                .await?;
+            if !output.success() {
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                return Err(SimError::Timeout);
+            }
+            sleep(Duration::from_millis(50)).await;
+        }
     }
 
     async fn wait_for_running(&self, name: &str, deadline: Instant) -> Result<String, SimError> {
@@ -396,6 +415,91 @@ impl DeviceProvider for AndroidProvider {
         }
 
         std::fs::write(out, output.stdout)?;
+        Ok(())
+    }
+
+    async fn start_recording(&self, id: &DeviceId, out: &Path) -> Result<Recording, SimError> {
+        ensure_android(id)?;
+        let adb = self.sdk.require_adb()?;
+        let serial = self
+            .find_running(id.value())
+            .await?
+            .ok_or_else(|| SimError::State("boot the emulator before recording".to_string()))?;
+        let stem = out
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or("simrack");
+        let remote = format!("/sdcard/{stem}.mp4");
+
+        let pid = self
+            .runner
+            .spawn_detached(ToolCommand::new(adb.to_path_buf()).args([
+                "-s",
+                serial.as_str(),
+                "shell",
+                "screenrecord",
+                remote.as_str(),
+            ]))
+            .await?;
+
+        Ok(Recording {
+            pid,
+            out: out.to_path_buf(),
+            serial: Some(serial),
+            remote: Some(remote),
+        })
+    }
+
+    async fn stop_recording(&self, id: &DeviceId, recording: &Recording) -> Result<(), SimError> {
+        ensure_android(id)?;
+        let adb = self.sdk.require_adb()?;
+        let serial = recording
+            .serial
+            .clone()
+            .ok_or_else(|| SimError::State("recording has no emulator serial".to_string()))?;
+        let remote = recording
+            .remote
+            .clone()
+            .ok_or_else(|| SimError::State("recording has no device path".to_string()))?;
+
+        let pidof = self
+            .run(
+                adb,
+                &["-s", serial.as_str(), "shell", "pidof", "screenrecord"],
+            )
+            .await?;
+        if pidof.success() {
+            if let Some(pid) = pidof.stdout_lossy().split_whitespace().next() {
+                let output = self
+                    .run(adb, &["-s", serial.as_str(), "shell", "kill", "-INT", pid])
+                    .await?;
+                if !output.success() {
+                    return Err(nonzero(output));
+                }
+            }
+        }
+
+        self.wait_for_exit(recording.pid).await?;
+
+        let out = recording
+            .out
+            .to_str()
+            .ok_or_else(|| SimError::InvalidInput("recording path is not UTF-8".to_string()))?;
+        let output = self
+            .run(adb, &["-s", serial.as_str(), "pull", remote.as_str(), out])
+            .await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        let output = self
+            .run(
+                adb,
+                &["-s", serial.as_str(), "shell", "rm", "-f", remote.as_str()],
+            )
+            .await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
         Ok(())
     }
 
@@ -1271,6 +1375,82 @@ mod tests {
 
         assert!(matches!(error, SimError::Parse(_)));
         assert!(!out.exists());
+    }
+
+    #[tokio::test]
+    async fn recording_start_and_stop_sequence() {
+        let temp = TempDir::new().unwrap();
+        let out = temp.path().join("recording.mp4");
+        let fake = FakeRunner::new();
+        script_list(
+            &fake,
+            "Pixel_9a\n",
+            "List of devices attached\nemulator-5554\tdevice\n\n",
+        );
+        script_avd_name(&fake, "emulator-5554", "Pixel_9a");
+
+        let provider = provider(fake.clone(), &temp);
+        let recording = provider.start_recording(&android_id(), &out).await.unwrap();
+        assert_eq!(recording.pid, 4242);
+        assert_eq!(recording.serial.as_deref(), Some("emulator-5554"));
+        assert_eq!(recording.remote.as_deref(), Some("/sdcard/recording.mp4"));
+
+        fake.script(
+            ToolCommand::new(ADB).args(["-s", "emulator-5554", "shell", "pidof", "screenrecord"]),
+            FakeResponse::ok("12345\n"),
+        );
+        fake.script(
+            ToolCommand::new(ADB).args(["-s", "emulator-5554", "shell", "kill", "-INT", "12345"]),
+            FakeResponse::ok(""),
+        );
+        fake.script(
+            ToolCommand::new("kill").args(["-0", "4242"]),
+            FakeResponse::failed(1, ""),
+        );
+        fake.script(
+            ToolCommand::new(ADB).args([
+                "-s",
+                "emulator-5554",
+                "pull",
+                "/sdcard/recording.mp4",
+                out.to_str().unwrap(),
+            ]),
+            FakeResponse::ok(""),
+        );
+        fake.script(
+            ToolCommand::new(ADB).args([
+                "-s",
+                "emulator-5554",
+                "shell",
+                "rm",
+                "-f",
+                "/sdcard/recording.mp4",
+            ]),
+            FakeResponse::ok(""),
+        );
+
+        provider
+            .stop_recording(&android_id(), &recording)
+            .await
+            .unwrap();
+
+        let calls = fake.calls();
+        assert_eq!(
+            calls[2],
+            (
+                PathBuf::from(ADB),
+                vec![
+                    OsString::from("-s"),
+                    OsString::from("emulator-5554"),
+                    OsString::from("shell"),
+                    OsString::from("screenrecord"),
+                    OsString::from("/sdcard/recording.mp4")
+                ]
+            )
+        );
+        assert_eq!(calls[4].1[3], "kill");
+        assert_eq!(calls[6].1[2], "pull");
+        assert_eq!(calls[7].1[3], "rm");
     }
 
     #[ignore = "boots and kills a real emulator; run with just it-android"]

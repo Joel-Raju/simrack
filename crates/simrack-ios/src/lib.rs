@@ -8,6 +8,7 @@ use std::time::{Duration, Instant, SystemTime};
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
+use simrack_core::record::Recording;
 use simrack_core::{
     BootOptions, Capability, CapabilitySet, CreateOptions, Device, DeviceId, DeviceProvider,
     DeviceState, Platform, SimError,
@@ -75,6 +76,40 @@ impl IosProvider {
 
     async fn execute(&self, command: ToolCommand) -> Result<ToolOutput, SimError> {
         self.runner.run(command).await
+    }
+
+    async fn ensure_booted(&self, id: &DeviceId) -> Result<(), SimError> {
+        let devices = self.listed_devices().await?;
+        let raw = devices
+            .devices
+            .values()
+            .flatten()
+            .find(|device| device.udid == id.value())
+            .ok_or_else(|| SimError::State(format!("device not found: {id}")))?;
+        if parse_state(&raw.state) != DeviceState::Booted {
+            return Err(SimError::State(
+                "boot the simulator before using this control".to_string(),
+            ));
+        }
+        Ok(())
+    }
+
+    async fn wait_for_exit(&self, pid: u32) -> Result<(), SimError> {
+        let pid = pid.to_string();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let output = self
+                .runner
+                .run(ToolCommand::new("kill").args(["-0", pid.as_str()]))
+                .await?;
+            if !output.success() {
+                return Ok(());
+            }
+            if Instant::now() >= deadline {
+                return Err(SimError::Timeout);
+            }
+            sleep(Duration::from_millis(50)).await;
+        }
     }
 }
 
@@ -220,18 +255,7 @@ impl DeviceProvider for IosProvider {
 
     async fn screenshot(&self, id: &DeviceId, out: &Path) -> Result<(), SimError> {
         ensure_ios(id)?;
-        let devices = self.listed_devices().await?;
-        let raw = devices
-            .devices
-            .values()
-            .flatten()
-            .find(|device| device.udid == id.value())
-            .ok_or_else(|| SimError::State(format!("device not found: {id}")))?;
-        if parse_state(&raw.state) != DeviceState::Booted {
-            return Err(SimError::State(
-                "boot the simulator before taking a screenshot".to_string(),
-            ));
-        }
+        self.ensure_booted(id).await?;
 
         let out = out
             .to_str()
@@ -243,6 +267,49 @@ impl DeviceProvider for IosProvider {
             return Err(nonzero(output));
         }
         Ok(())
+    }
+
+    async fn start_recording(&self, id: &DeviceId, out: &Path) -> Result<Recording, SimError> {
+        ensure_ios(id)?;
+        self.ensure_booted(id).await?;
+
+        let out_str = out
+            .to_str()
+            .ok_or_else(|| SimError::InvalidInput("recording path is not UTF-8".to_string()))?;
+        let pid = self
+            .runner
+            .spawn_detached(ToolCommand::new("xcrun").args([
+                "simctl",
+                "io",
+                id.value(),
+                "recordVideo",
+                "--codec",
+                "h264",
+                out_str,
+            ]))
+            .await?;
+
+        Ok(Recording {
+            pid,
+            out: out.to_path_buf(),
+            serial: None,
+            remote: None,
+        })
+    }
+
+    async fn stop_recording(&self, id: &DeviceId, recording: &Recording) -> Result<(), SimError> {
+        ensure_ios(id)?;
+        let pid = recording.pid.to_string();
+
+        let output = self
+            .runner
+            .run(ToolCommand::new("kill").args(["-INT", pid.as_str()]))
+            .await?;
+        if !output.success() && !recording.out.exists() {
+            return Err(nonzero(output));
+        }
+
+        self.wait_for_exit(recording.pid).await
     }
 
     async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError> {
@@ -788,6 +855,54 @@ mod tests {
         assert!(device_types
             .iter()
             .any(|device_type| device_type.name == "iPhone 17 Pro"));
+    }
+
+    #[tokio::test]
+    async fn recording_start_and_stop_sequence() {
+        let fake = FakeRunner::new();
+        fake.script(
+            command("devices"),
+            FakeResponse::ok(devices_with_state("Booted")),
+        );
+        let provider = provider(fake.clone());
+        let out = Path::new("/tmp/recording.mp4");
+
+        let recording = provider.start_recording(&ios_id(), out).await.unwrap();
+        assert_eq!(recording.pid, 4242);
+
+        fake.script(
+            ToolCommand::new("kill").args(["-INT", "4242"]),
+            FakeResponse::ok(""),
+        );
+        fake.script(
+            ToolCommand::new("kill").args(["-0", "4242"]),
+            FakeResponse::failed(1, ""),
+        );
+        provider
+            .stop_recording(&ios_id(), &recording)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            fake.calls(),
+            vec![
+                call("xcrun", &["simctl", "list", "-j", "devices"]),
+                call(
+                    "xcrun",
+                    &[
+                        "simctl",
+                        "io",
+                        IOS_UDID,
+                        "recordVideo",
+                        "--codec",
+                        "h264",
+                        "/tmp/recording.mp4"
+                    ]
+                ),
+                call("kill", &["-INT", "4242"]),
+                call("kill", &["-0", "4242"])
+            ]
+        );
     }
 
     #[tokio::test]

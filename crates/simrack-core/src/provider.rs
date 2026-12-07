@@ -6,6 +6,7 @@ use async_trait::async_trait;
 
 use crate::domain::{BootOptions, CapabilitySet, CreateOptions, Device, DeviceId, Platform};
 use crate::error::SimError;
+use crate::record::Recording;
 
 #[async_trait]
 pub trait DeviceProvider: Send + Sync {
@@ -31,6 +32,14 @@ pub trait DeviceProvider: Send + Sync {
     async fn delete(&self, id: &DeviceId) -> Result<(), SimError>;
 
     async fn screenshot(&self, id: &DeviceId, out: &Path) -> Result<(), SimError>;
+
+    async fn start_recording(&self, _id: &DeviceId, _out: &Path) -> Result<Recording, SimError> {
+        Err(SimError::Unsupported(crate::domain::Capability::Record))
+    }
+
+    async fn stop_recording(&self, _id: &DeviceId, _recording: &Recording) -> Result<(), SimError> {
+        Err(SimError::Unsupported(crate::domain::Capability::Record))
+    }
 
     async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError>;
 }
