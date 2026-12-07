@@ -1,13 +1,27 @@
-rotation was not measured in the agent session:
-- DeviceHub is present and running as process `DeviceHub`.
-- simctl has no orientation command.
-- System Events Accessibility is false; menu clicks and keystrokes are blocked.
-- No latency or focus-theft numbers exist yet.
+Run on 2026-12-06 after granting OpenCode Accessibility.
 
-A human on a GUI Mac can grant Accessibility and run:
-  ./rotate.sh right menu "iPhone 17 Pro"
-  ./rotate.sh left menu "iPhone 17 Pro"
-  ./rotate.sh right keys "iPhone 17 Pro"
+DeviceHub window: "iPhone 17 Pro – iOS 26.2" (1100 x 800)
+Frontmost before: Brave Browser
+Frontmost after: DeviceHub (focus theft)
 
-The script prints elapsed_ms and raises the target window. Record focus theft,
-the correct device with two booted, and any Automation prompt.
+Menus:
+  Device:    Start, Shut Down, Force Shut Down, Accessibility, Appearance,
+             Battery, Face ID, Touch ID, Optic ID, Location, Sound,
+             Slow Animations, Show Standby, Simulate Fall, Enter Resize Mode,
+             Keyboard, CarPlay Simulator, Simulate Memory Warning,
+             Reset Content and Settings… — no Rotate
+  Controls:  Home, Lock, Siri, App Switcher, Shake, Action Button,
+             Screenshot, Record Screen — no Rotate
+  View / Window: no Rotate
+  Toolbar:   Hide Sidebar, Switch to compact window — no Rotate
+  Device > Start: disabled
+
+Cmd+Right (script): elapsed_ms=357, screenshot 1206 x 2622 (unchanged)
+Cmd+Left  (script): elapsed_ms=185, screenshot 1206 x 2622 (unchanged)
+Click title bar to focus + Cmd+Right/Left: screenshot still 1206 x 2622
+Window UI scan for rotate/orientation strings: no hits
+
+Conclusion: no public rotation control was found in DeviceHub 27.2, the
+keyboard shortcuts produced no observable rotation, and focus was stolen.
+Human visual confirmation pending (the window may have rotated visually even
+though the screenshot dimensions did not change).

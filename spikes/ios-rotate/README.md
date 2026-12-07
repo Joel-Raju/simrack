@@ -13,15 +13,26 @@ Throwaway spike. Not shipped. It answers three questions:
 - **DeviceHub** is the Xcode 27 replacement for Simulator.app:
   `/Applications/Xcode.app/Contents/Applications/DeviceHub.app`, process
   `DeviceHub`, bundle `com.apple.dt.Devices`. `open -a DeviceHub` works.
-- `System Events` Accessibility (`UI elements enabled`) is **false** for the
-  agent's terminal. Direct UI-scripting calls fail with:
-  `osascript is not allowed assistive access. (-1728)` / `(-1719)`.
-  The responsible app is `/Applications/OpenCode.app`. Grant Accessibility
-  there (or run the script from a Terminal you grant).
+- `System Events` Accessibility is **true** after the human granted OpenCode
+  permission. Before the grant, UI scripting failed with `-1728` / `-1719`.
+  The responsible app is `/Applications/OpenCode.app`.
 - The iOS runtime has **no `/bin/sh` or `sh`**. `simctl spawn <udid> launchctl
   print system` works via the device `$PATH`; absolute host paths such as
   `/bin/echo` fail with launchd error 111.
 - A valid signing identity exists: `Apple Development: joelraju@ymail.com`.
+
+## Run results (2026-12-06)
+
+- DeviceHub window: `iPhone 17 Pro – iOS 26.2`.
+- Device, Controls, View and Window menus contain **no Rotate** items.
+- Toolbar has only Hide Sidebar / compact; no Rotate.
+- `Device > Start` is disabled.
+- Cmd+Right (`357 ms`) and Cmd+Left (`185 ms`) left the screenshot at
+  `1206 × 2622`; the window did not visibly rotate in the scripted check.
+- Focus changed from Brave Browser to DeviceHub (focus theft).
+- UI scan for rotate/orientation strings found nothing.
+
+The ADR recommends cutting iOS rotation. See `results/rotation.txt`.
 
 Raw captures are in `results/`. The recommended decision is in
 `docs/decisions/0003-ios-rotation.md` (proposed; human gate).

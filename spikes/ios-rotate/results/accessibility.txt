@@ -1,14 +1,8 @@
-System Events UI elements enabled: false
-osascript -> System Events -> process "DeviceHub" -> windows:
-  execution error: System Events got an error: osascript is not allowed assistive access. (-1728)
-osascript -> System Events -> process "DeviceHub" -> menu bar items:
-  execution error: System Events got an error: osascript is not allowed assistive access. (-1719)
+Accessibility after human grant: true
 
-Responsible process chain:
-  /bin/zsh
-  opencode-pty
-  opencode-cli
-  /Applications/OpenCode.app/Contents/MacOS/OpenCode
+The first direct attempts before the grant failed:
+  osascript -> System Events -> DeviceHub windows: -1728
+  osascript -> System Events -> DeviceHub menu bar items: -1719
 
-Grant Accessibility to OpenCode (System Settings > Privacy & Security >
-Accessibility), then rerun rotate.sh. The settings pane was opened.
+After granting OpenCode Accessibility, the calls succeeded and DeviceHub
+exposed a window and menu bar. No further TCC errors were observed.
