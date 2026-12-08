@@ -46,7 +46,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M5-02 Download manager (P0 ·HUMAN gate) | done | 613333a | `cargo test -p simrack-sdk` 12 passed · real Android image downloaded end to end + another cancelled cleanly with Ctrl+C (human-approved) · `just verify` exit 0 |
 | M5-03 New device wizard (P0 ·HUMAN gate) | done | 2e59617 | `cargo test -p simrack-ui wizard` 6 passed · Android and iOS devices created through the wizard (human-approved) · `just verify` exit 0 |
 | M5-04 Environment check screen and Accessibility check (P0 ·HUMAN gate) | done | 384f090 | `cargo test -p simrack-ui env` 6 passed · `cargo test -p simrack-core env` 10 passed · screen matches the dev Mac + missing-JDK state (human-approved) · `just verify` exit 0 |
-| M5-05 First-run onboarding (P0 ·HUMAN gate) | done | — | `cargo test -p simrack-desktop onboarding` 3 passed · delete-config/relaunch tested for both ready and missing-JDK routes, flag persisted (human-approved) · `just verify` exit 0 |
+| M5-05 First-run onboarding (P0 ·HUMAN gate) | done | 2ed2e2c | `cargo test -p simrack-desktop onboarding` 3 passed · delete-config/relaunch tested for both ready and missing-JDK routes, flag persisted (human-approved) · `just verify` exit 0 |
 | M5-06 Android resources in the console (P0) | todo | | |
 | M6-01 Settings screen (P0) | todo | | |
 | M6-02 Tray menu (P0) | todo | | |
