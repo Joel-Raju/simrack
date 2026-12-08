@@ -7,7 +7,7 @@ export component OpenUrlCard inherits Rectangle {
     in property <bool> enabled: true;
     callback open-url(string);
 
-    height: 210px;
+    height: 250px;
     background: transparent;
 
     Raised {
@@ -38,15 +38,14 @@ export component OpenUrlCard inherits Rectangle {
             wrap: word-wrap;
         }
 
-        HorizontalLayout {
-            spacing: Theme.space-12;
+        InsetInput {
+            label: "URL";
+            text <=> root.url;
+            enabled: root.enabled;
+        }
 
-            InsetInput {
-                horizontal-stretch: 1;
-                label: "URL";
-                text <=> root.url;
-                enabled: root.enabled;
-            }
+        HorizontalLayout {
+            alignment: start;
 
             Pill {
                 label: "Open URL";
