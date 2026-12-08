@@ -866,6 +866,7 @@ export component Toast inherits Rectangle {
     callback undo();
     callback details-clicked();
     callback reveal();
+    callback dismissed();
     width: 360px;
     height: root.fix == "" && root.details == "" ? 72px : 92px;
     visible: root.shown;
@@ -874,6 +875,15 @@ export component Toast inherits Rectangle {
     animate opacity {
         duration: root.reduced-motion ? 0ms : (root.shown ? Motion.toast-in : Motion.toast-out);
         easing: ease-out;
+    }
+
+    property <bool> has-action: root.details != "" || root.can-reveal || root.can-undo;
+    property <length> text-width: root.width - (root.has-action ? 168px : 64px);
+
+    Timer {
+        interval: 3s;
+        running: root.shown;
+        triggered => { root.dismissed(); }
     }
 
     Raised {
@@ -885,7 +895,7 @@ export component Toast inherits Rectangle {
     Text {
         x: 20px;
         y: 10px;
-        width: parent.width - (root.details != "" || root.can-undo ? 110px : 40px);
+        width: root.text-width;
         height: 26px;
         text: root.message;
         color: Theme.text;
@@ -898,7 +908,7 @@ export component Toast inherits Rectangle {
     if root.fix != "" : Text {
         x: 20px;
         y: 38px;
-        width: parent.width - (root.details != "" || root.can-undo ? 110px : 40px);
+        width: root.text-width;
         height: 34px;
         text: root.fix;
         color: Theme.text-muted;
@@ -909,24 +919,45 @@ export component Toast inherits Rectangle {
     }
 
     if root.details != "" : Pill {
-        x: root.width - 92px;
+        x: root.width - 120px;
         y: 24px;
         label: "Details";
         clicked => { root.details-clicked(); }
     }
 
     if root.details == "" && root.can-reveal : Pill {
-        x: root.width - 92px;
+        x: root.width - 120px;
         y: 24px;
         label: "Reveal";
         clicked => { root.reveal(); }
     }
 
     if root.details == "" && !root.can-reveal && root.can-undo : Pill {
-        x: root.width - 92px;
+        x: root.width - 120px;
         y: 14px;
         label: "Undo";
         clicked => { root.undo(); }
+    }
+
+    close := TouchArea {
+        x: root.width - 32px;
+        y: 6px;
+        width: 24px;
+        height: 24px;
+        accessible-role: button;
+        accessible-label: "Close";
+        clicked => { root.dismissed(); }
+
+        Text {
+            width: 100%;
+            height: 100%;
+            text: "×";
+            color: Theme.text-muted;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-title;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
     }
 }
 

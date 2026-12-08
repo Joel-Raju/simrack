@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use simrack_core::location::{Location, SavedSpot};
 use simrack_core::record::{self, RecordMachine, Recording};
 use simrack_core::rotate::{
     rotation_from_action, Rotation, ACCESSIBILITY_EXPLAINER, FOCUS_WARNING,
@@ -25,7 +26,7 @@ use simrack_proc::{RealRunner, ToolCommand, ToolRunner};
 use simrack_ui::console::{console_capabilities, ConsoleModel};
 use simrack_ui::palette::PaletteModel;
 use simrack_ui::sidebar::{SidebarFilter, SidebarModel};
-use simrack_ui::MainWindow;
+use simrack_ui::{MainWindow, SavedSpotRow};
 use slint::ComponentHandle;
 use tokio::runtime::Handle;
 use tokio::sync::watch;
@@ -44,6 +45,8 @@ thread_local! {
     static RECORDINGS: RefCell<HashMap<DeviceId, ActiveRecording>> = RefCell::new(HashMap::new());
     static IOS_ROTATE_OPT_IN: Cell<bool> = const { Cell::new(false) };
     static DIALOG_INTENT: RefCell<Option<DialogIntent>> = const { RefCell::new(None) };
+    static CONFIG: RefCell<Option<Config>> = const { RefCell::new(None) };
+    static CONFIG_PATH: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
 }
 
 enum DialogIntent {
@@ -62,6 +65,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let config = Config::load(&paths.config_file);
+    CONFIG.with(|slot| *slot.borrow_mut() = Some(config.clone()));
+    CONFIG_PATH.with(|slot| *slot.borrow_mut() = Some(paths.config_file.clone()));
     tracing::debug!(
         theme = ?config.theme,
         terminal = ?config.terminal,
@@ -105,6 +110,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.set_device_rows(SIDEBAR.with(|model| model.borrow().model()));
     ui.set_console_keys(CONSOLE.with(|model| model.borrow().model()));
     ui.set_palette_rows(PALETTE.with(|model| model.borrow().model()));
+    ui.set_location_spots(saved_spot_model(&config.saved_spots));
     ui.on_search_changed(|query| {
         SIDEBAR.with(|model| model.borrow_mut().set_query(&query));
     });
@@ -187,6 +193,51 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_console_action(move |action| {
         if let Some(ui) = weak.upgrade() {
             handle_action(&ui, action.as_str(), &action_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let action_handle = handle.clone();
+    ui.on_location_set(move |latitude, longitude| {
+        if let Some(ui) = weak.upgrade() {
+            execute_location(&ui, latitude.as_str(), longitude.as_str(), &action_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let action_handle = handle.clone();
+    ui.on_location_clear(move || {
+        if let Some(ui) = weak.upgrade() {
+            execute_clear_location(&ui, &action_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_location_spot_chosen(move |name| {
+        if let Some(ui) = weak.upgrade() {
+            choose_saved_spot(&ui, name.as_str());
+        }
+    });
+
+    let weak = ui.as_weak();
+    let config_handle = handle.clone();
+    ui.on_location_spot_remove(move |name| {
+        if let Some(ui) = weak.upgrade() {
+            remove_saved_spot(&ui, name.as_str(), &config_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let config_handle = handle.clone();
+    ui.on_location_spot_save(move |name, latitude, longitude| {
+        if let Some(ui) = weak.upgrade() {
+            save_saved_spot(
+                &ui,
+                name.as_str(),
+                latitude.as_str(),
+                longitude.as_str(),
+                &config_handle,
+            );
         }
     });
 
@@ -743,6 +794,290 @@ fn open_accessibility_dialog(ui: &MainWindow) {
     ui.set_dialog_open(true);
 }
 
+fn saved_spot_model(spots: &[SavedSpot]) -> slint::ModelRc<SavedSpotRow> {
+    let rows: Vec<SavedSpotRow> = spots
+        .iter()
+        .map(|spot| SavedSpotRow {
+            name: spot.name.clone().into(),
+            latitude: format!("{:.4}", spot.latitude).into(),
+            longitude: format!("{:.4}", spot.longitude).into(),
+        })
+        .collect();
+    slint::ModelRc::from(Rc::new(slint::VecModel::from(rows)))
+}
+
+fn parse_location(latitude: &str, longitude: &str) -> Result<Location, String> {
+    let latitude = latitude.trim();
+    let longitude = longitude.trim();
+    let lat = latitude
+        .parse::<f64>()
+        .map_err(|_| format!("Invalid latitude: {latitude}"))?;
+    let lon = longitude
+        .parse::<f64>()
+        .map_err(|_| format!("Invalid longitude: {longitude}"))?;
+    Location::new(lat, lon).map_err(|error| error.user_message())
+}
+
+fn selected_device() -> Option<Device> {
+    SIDEBAR.with(|model| model.borrow().selected_device())
+}
+
+fn refresh_saved_spots(ui: &MainWindow) {
+    let spots = CONFIG.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|config| config.saved_spots.clone())
+            .unwrap_or_default()
+    });
+    ui.set_location_spots(saved_spot_model(&spots));
+}
+
+fn persist_config(handle: &Handle) {
+    let config = CONFIG.with(|slot| slot.borrow().clone());
+    let path = CONFIG_PATH.with(|slot| slot.borrow().clone());
+    if let (Some(config), Some(path)) = (config, path) {
+        handle.spawn_blocking(move || {
+            if let Err(error) = config.save(&path) {
+                tracing::warn!(%error, "could not save config");
+            }
+        });
+    }
+}
+
+fn execute_location(ui: &MainWindow, latitude: &str, longitude: &str, handle: &Handle) {
+    let Some(device) = selected_device() else {
+        return;
+    };
+    if device.state != DeviceState::Booted {
+        show_toast(
+            ui,
+            "Boot the device before setting a location".to_string(),
+            "",
+            "",
+        );
+        return;
+    }
+    let location = match parse_location(latitude, longitude) {
+        Ok(location) => location,
+        Err(message) => {
+            show_toast(
+                ui,
+                message,
+                "Use decimal degrees, e.g. 37.8199, -122.4783.",
+                "",
+            );
+            return;
+        }
+    };
+
+    let id = device.id.clone();
+    let started = ACTIONS.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let controller = slot.as_mut()?;
+        controller.try_start(&id).then_some(())
+    });
+    if started.is_none() {
+        return;
+    }
+    let provider = PROVIDERS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|providers| providers.for_id(&id).clone())
+    });
+    let Some(provider) = provider else {
+        return;
+    };
+
+    CONSOLE.with(|console| console.borrow_mut().set_busy(Some("location")));
+    let weak = ui.as_weak();
+    handle.spawn(async move {
+        let result = provider.set_location(&id, location).await;
+
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                ACTIONS.with(|slot| {
+                    if let Some(controller) = slot.borrow_mut().as_mut() {
+                        controller.finish(&id);
+                    }
+                });
+                CONSOLE.with(|console| console.borrow_mut().set_busy(None));
+                REFRESH.with(|slot| {
+                    if let Some(refresh) = slot.borrow().as_ref() {
+                        refresh.request_refresh();
+                    }
+                });
+
+                match result {
+                    Ok(()) => show_toast(&ui, format!("Location set to {location}"), "", ""),
+                    Err(error) => {
+                        let details = match &error {
+                            SimError::NonZeroExit { stderr, .. } => stderr.clone(),
+                            _ => error.to_string(),
+                        };
+                        show_toast(
+                            &ui,
+                            error.user_message(),
+                            &error.fix_hint().unwrap_or_default(),
+                            &details,
+                        );
+                    }
+                }
+            }
+        });
+    });
+}
+
+fn execute_clear_location(ui: &MainWindow, handle: &Handle) {
+    let Some(device) = selected_device() else {
+        return;
+    };
+    if device.state != DeviceState::Booted {
+        show_toast(
+            ui,
+            "Boot the device before clearing its location".to_string(),
+            "",
+            "",
+        );
+        return;
+    }
+
+    let id = device.id.clone();
+    let started = ACTIONS.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let controller = slot.as_mut()?;
+        controller.try_start(&id).then_some(())
+    });
+    if started.is_none() {
+        return;
+    }
+    let provider = PROVIDERS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|providers| providers.for_id(&id).clone())
+    });
+    let Some(provider) = provider else {
+        return;
+    };
+
+    CONSOLE.with(|console| console.borrow_mut().set_busy(Some("location")));
+    let weak = ui.as_weak();
+    handle.spawn(async move {
+        let result = provider.clear_location(&id).await;
+
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                ACTIONS.with(|slot| {
+                    if let Some(controller) = slot.borrow_mut().as_mut() {
+                        controller.finish(&id);
+                    }
+                });
+                CONSOLE.with(|console| console.borrow_mut().set_busy(None));
+                REFRESH.with(|slot| {
+                    if let Some(refresh) = slot.borrow().as_ref() {
+                        refresh.request_refresh();
+                    }
+                });
+
+                match result {
+                    Ok(()) => show_toast(&ui, "Location cleared".to_string(), "", ""),
+                    Err(error) => {
+                        let details = match &error {
+                            SimError::NonZeroExit { stderr, .. } => stderr.clone(),
+                            _ => error.to_string(),
+                        };
+                        show_toast(
+                            &ui,
+                            error.user_message(),
+                            &error.fix_hint().unwrap_or_default(),
+                            &details,
+                        );
+                    }
+                }
+            }
+        });
+    });
+}
+
+fn choose_saved_spot(ui: &MainWindow, name: &str) {
+    let spot = CONFIG.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .and_then(|config| config.saved_spots.iter().find(|spot| spot.name == name))
+            .cloned()
+    });
+    if let Some(spot) = spot {
+        ui.set_location_latitude(spot.latitude.to_string().into());
+        ui.set_location_longitude(spot.longitude.to_string().into());
+        show_toast(
+            ui,
+            format!("Loaded {}", spot.name),
+            "Press Set location to apply it.",
+            "",
+        );
+    }
+}
+
+fn remove_saved_spot(ui: &MainWindow, name: &str, handle: &Handle) {
+    let removed = CONFIG.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let Some(config) = slot.as_mut() else {
+            return false;
+        };
+        let before = config.saved_spots.len();
+        config.saved_spots.retain(|spot| spot.name != name);
+        config.saved_spots.len() != before
+    });
+
+    if removed {
+        refresh_saved_spots(ui);
+        persist_config(handle);
+        show_toast(ui, format!("Removed {name}"), "", "");
+    }
+}
+
+fn save_saved_spot(ui: &MainWindow, name: &str, latitude: &str, longitude: &str, handle: &Handle) {
+    let name = name.trim();
+    if name.is_empty() {
+        show_toast(
+            ui,
+            "Name the spot first".to_string(),
+            "Enter a name, then press Save spot.",
+            "",
+        );
+        return;
+    }
+    let location = match parse_location(latitude, longitude) {
+        Ok(location) => location,
+        Err(message) => {
+            show_toast(
+                ui,
+                message,
+                "Use decimal degrees, e.g. 37.8199, -122.4783.",
+                "",
+            );
+            return;
+        }
+    };
+
+    CONFIG.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let Some(config) = slot.as_mut() else {
+            return;
+        };
+        if let Some(existing) = config.saved_spots.iter_mut().find(|spot| spot.name == name) {
+            existing.latitude = location.latitude;
+            existing.longitude = location.longitude;
+        } else {
+            config
+                .saved_spots
+                .push(SavedSpot::new(name, location.latitude, location.longitude));
+        }
+    });
+    refresh_saved_spots(ui);
+    persist_config(handle);
+    show_toast(ui, format!("Saved {name}"), "", "");
+}
+
 fn execute_rotate(ui: &MainWindow, device: Device, direction: Rotation, handle: &Handle) {
     let id = device.id.clone();
     let started = ACTIONS.with(|slot| {
@@ -1070,4 +1405,15 @@ fn refresh_console(ui: &MainWindow) {
         ui.set_console_name(console.name().into());
         ui.set_console_caption(console.caption().into());
     });
+
+    ui.set_location_enabled(
+        selected
+            .as_ref()
+            .is_some_and(|device| device.state == DeviceState::Booted),
+    );
+    ui.set_location_can_clear(
+        selected
+            .as_ref()
+            .is_some_and(|device| device.platform == Platform::Ios),
+    );
 }

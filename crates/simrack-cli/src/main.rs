@@ -12,6 +12,7 @@ use async_trait::async_trait;
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 use simrack_core::env::{self, EnvCheck, EnvCommand, EnvInputs, EnvOutput, EnvRunner};
+use simrack_core::location::Location;
 use simrack_core::record::{self, Recording};
 use simrack_core::rotate::{Rotation, FOCUS_WARNING};
 use simrack_core::screenshot;
@@ -136,6 +137,32 @@ enum Commands {
         #[arg(value_parser = ["left", "right"], default_value = "right")]
         direction: String,
     },
+
+    /// Set or clear a device's simulated location.
+    Location {
+        /// Device id, UDID/AVD name, exact name, or unique prefix.
+        device: String,
+
+        #[command(subcommand)]
+        command: LocationCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum LocationCommand {
+    /// Set the simulated latitude and longitude.
+    Set {
+        /// Latitude, -90..90.
+        #[arg(allow_hyphen_values = true)]
+        latitude: String,
+
+        /// Longitude, -180..180.
+        #[arg(allow_hyphen_values = true)]
+        longitude: String,
+    },
+
+    /// Clear the simulated location (iOS).
+    Clear,
 }
 
 #[derive(Debug, Subcommand)]
@@ -462,6 +489,76 @@ async fn run(cli: Cli) -> Result<(), Failure> {
             }
             Ok(())
         }
+
+        Commands::Location { device, command } => {
+            let id = resolve(devices, device)?;
+            let target = find_device(devices, &id)?;
+            match command {
+                LocationCommand::Set {
+                    latitude,
+                    longitude,
+                } => {
+                    let lat = latitude
+                        .parse::<f64>()
+                        .map_err(|_| Failure::error(format!("invalid latitude: {latitude}")))?;
+                    let lon = longitude
+                        .parse::<f64>()
+                        .map_err(|_| Failure::error(format!("invalid longitude: {longitude}")))?;
+                    let location = Location::new(lat, lon).map_err(Failure::from_sim)?;
+
+                    providers
+                        .for_id(&id)
+                        .set_location(&id, location)
+                        .await
+                        .map_err(Failure::from_sim)?;
+
+                    if cli.json {
+                        println!(
+                            "{}",
+                            serde_json::to_string(&LocationJson {
+                                ok: true,
+                                id: id.to_string(),
+                                latitude: location.latitude,
+                                longitude: location.longitude,
+                                cleared: false,
+                            })
+                            .map_err(|error| Failure::error(
+                                format!("could not encode JSON: {error}")
+                            ))?
+                        );
+                    } else if !cli.quiet {
+                        println!("Set {} to {}", target.name, location);
+                    }
+                    Ok(())
+                }
+                LocationCommand::Clear => {
+                    providers
+                        .for_id(&id)
+                        .clear_location(&id)
+                        .await
+                        .map_err(Failure::from_sim)?;
+
+                    if cli.json {
+                        println!(
+                            "{}",
+                            serde_json::to_string(&LocationJson {
+                                ok: true,
+                                id: id.to_string(),
+                                latitude: 0.0,
+                                longitude: 0.0,
+                                cleared: true,
+                            })
+                            .map_err(|error| Failure::error(
+                                format!("could not encode JSON: {error}")
+                            ))?
+                        );
+                    } else if !cli.quiet {
+                        println!("Cleared the location for {}", target.name);
+                    }
+                    Ok(())
+                }
+            }
+        }
     }
 }
 
@@ -743,6 +840,15 @@ struct RotateJson {
     ok: bool,
     id: String,
     direction: String,
+}
+
+#[derive(Serialize)]
+struct LocationJson {
+    ok: bool,
+    id: String,
+    latitude: f64,
+    longitude: f64,
+    cleared: bool,
 }
 
 #[derive(Serialize)]

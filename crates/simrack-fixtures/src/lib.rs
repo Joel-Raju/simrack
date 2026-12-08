@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use serde::Deserialize;
+use simrack_core::location::Location;
 use simrack_core::rotate::Rotation;
 use simrack_core::{
     BootOptions, Capability, CapabilitySet, CreateOptions, Device, DeviceId, DeviceProvider,
@@ -123,6 +124,21 @@ impl FakeProvider {
         update(device);
         Ok(())
     }
+
+    fn require_booted(&self, id: &DeviceId, action: &str) -> Result<(), SimError> {
+        let devices = self
+            .devices
+            .lock()
+            .map_err(|_| SimError::State("fake provider lock poisoned".to_string()))?;
+        let device = devices
+            .iter()
+            .find(|device| &device.id == id)
+            .ok_or_else(|| SimError::State(format!("device not found: {id}")))?;
+        if device.state != DeviceState::Booted {
+            return Err(SimError::State(format!("boot the device before {action}")));
+        }
+        Ok(())
+    }
 }
 
 fn parse_state(value: &str) -> Result<DeviceState, SimError> {
@@ -227,6 +243,14 @@ impl DeviceProvider for FakeProvider {
             ));
         }
         Ok(())
+    }
+
+    async fn set_location(&self, id: &DeviceId, _location: Location) -> Result<(), SimError> {
+        self.require_booted(id, "setting a location")
+    }
+
+    async fn clear_location(&self, id: &DeviceId) -> Result<(), SimError> {
+        self.require_booted(id, "clearing a location")
     }
 
     async fn create(&self, _options: &CreateOptions) -> Result<DeviceId, SimError> {

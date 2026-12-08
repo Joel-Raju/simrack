@@ -1,0 +1,208 @@
+import { Theme } from "theme.slint";
+import { SavedSpotRow } from "types.slint";
+import { Inset, Pill, Raised } from "components/components.slint";
+
+component InsetInput inherits Rectangle {
+    in property <string> label: "Latitude";
+    in-out property <string> text: "";
+    in property <bool> enabled: true;
+    height: 64px;
+    background: transparent;
+
+    VerticalLayout {
+        spacing: Theme.space-4;
+
+        Text {
+            text: root.label;
+            color: Theme.text-muted;
+            font-family: Theme.font-mono;
+            font-size: Theme.type-mono-label;
+            letter-spacing: 1px;
+        }
+
+        Rectangle {
+            height: 44px;
+            background: transparent;
+
+            Inset {
+                width: 100%;
+                height: 100%;
+                radius: Theme.radius-field;
+                opacity: root.enabled ? 1 : 0.6;
+            }
+
+            input := TextInput {
+                x: 16px;
+                y: 0;
+                width: parent.width - 32px;
+                height: parent.height;
+                text <=> root.text;
+                enabled: root.enabled;
+                color: Theme.text;
+                font-family: Theme.font-mono;
+                font-size: Theme.type-mono-value;
+                vertical-alignment: center;
+                single-line: true;
+                accessible-label: root.label;
+            }
+        }
+    }
+}
+
+export component LocationCard inherits Rectangle {
+    in-out property <string> latitude: "";
+    in-out property <string> longitude: "";
+    in-out property <string> spot-name: "";
+    in property <[SavedSpotRow]> spots: [];
+    in property <bool> can-clear: true;
+    in property <bool> enabled: true;
+
+    callback location-set(string, string);
+    callback location-clear();
+    callback spot-chosen(string);
+    callback spot-removed(string);
+    callback spot-saved(string, string, string);
+
+    height: 330px + root.spots.length * 54px;
+    background: transparent;
+
+    Raised {
+        width: 100%;
+        height: 100%;
+        radius: Theme.radius-card;
+        opacity: root.enabled ? 1 : 0.6;
+    }
+
+    VerticalLayout {
+        padding: Theme.space-20;
+        spacing: Theme.space-12;
+
+        Text {
+            text: "Location";
+            color: Theme.text;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-title;
+            font-weight: 700;
+        }
+
+        Text {
+            text: "Simulated GPS for Maps and location-aware apps. No map in v1.";
+            color: Theme.text-muted;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-body;
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-12;
+
+            InsetInput {
+                horizontal-stretch: 1;
+                label: "Latitude";
+                text <=> root.latitude;
+                enabled: root.enabled;
+            }
+
+            InsetInput {
+                horizontal-stretch: 1;
+                label: "Longitude";
+                text <=> root.longitude;
+                enabled: root.enabled;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-8;
+            alignment: start;
+
+            Pill {
+                label: "Set location";
+                enabled: root.enabled;
+                clicked => { root.location-set(root.latitude, root.longitude); }
+            }
+
+            if root.can-clear : Pill {
+                label: "Clear";
+                enabled: root.enabled;
+                clicked => { root.location-clear(); }
+            }
+        }
+
+        Text {
+            text: "SAVED SPOTS";
+            color: Theme.text-muted;
+            font-family: Theme.font-mono;
+            font-size: Theme.type-mono-label;
+            letter-spacing: 1px;
+        }
+
+        if root.spots.length == 0 : Text {
+            text: "No saved spots yet.";
+            color: Theme.text-muted;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-caption;
+        }
+
+        for spot in root.spots : Rectangle {
+            height: 46px;
+            background: transparent;
+
+            HorizontalLayout {
+                spacing: Theme.space-8;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 0px;
+                    alignment: center;
+
+                    Text {
+                        text: spot.name;
+                        color: Theme.text;
+                        font-family: Theme.font-ui;
+                        font-size: Theme.type-body;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        text: spot.latitude + ", " + spot.longitude;
+                        color: Theme.text-muted;
+                        font-family: Theme.font-mono;
+                        font-size: Theme.type-caption;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Pill {
+                    label: "Use";
+                    enabled: root.enabled;
+                    clicked => { root.spot-chosen(spot.name); }
+                }
+
+                Pill {
+                    label: "Remove";
+                    enabled: root.enabled;
+                    clicked => { root.spot-removed(spot.name); }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-12;
+
+            InsetInput {
+                horizontal-stretch: 1;
+                label: "Save current coordinates as";
+                text <=> root.spot-name;
+                enabled: root.enabled;
+            }
+
+            Pill {
+                label: "Save spot";
+                enabled: root.enabled;
+                clicked => {
+                    root.spot-saved(root.spot-name, root.latitude, root.longitude);
+                }
+            }
+        }
+    }
+}

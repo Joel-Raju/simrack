@@ -199,6 +199,52 @@ fn rotate_rejects_an_unknown_direction() {
 }
 
 #[test]
+fn location_set_json_reports_the_coordinates() {
+    let output = stdout(simrack().args([
+        "location",
+        "iPhone 17 Pro",
+        "set",
+        "37.8199",
+        "-122.4783",
+        "--json",
+    ]));
+    let value: Value = serde_json::from_str(&output).expect("valid JSON");
+    assert_eq!(value["ok"], true);
+    assert_eq!(value["id"], "ios:123E4567-E89B-12D3-A456-426614174000");
+    assert_eq!(value["latitude"], 37.8199);
+    assert_eq!(value["longitude"], -122.4783);
+    assert_eq!(value["cleared"], false);
+}
+
+#[test]
+fn location_clear_json_reports_cleared() {
+    let output = stdout(simrack().args(["location", "iPhone 17 Pro", "clear", "--json"]));
+    let value: Value = serde_json::from_str(&output).expect("valid JSON");
+    assert_eq!(value["ok"], true);
+    assert_eq!(value["cleared"], true);
+}
+
+#[test]
+fn location_rejects_out_of_range_coordinates() {
+    let output = simrack()
+        .args(["location", "iPhone 17 Pro", "set", "91", "0"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("latitude"), "{stderr}");
+}
+
+#[test]
+fn location_rejects_a_shutdown_device() {
+    let output = simrack()
+        .args(["location", "Pixel 9a", "set", "37.8199", "-122.4783"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
 fn lifecycle_json_is_machine_readable() {
     let output = stdout(simrack().args(["boot", "Pixel_9a", "--json"]));
     let value: Value = serde_json::from_str(&output).expect("valid JSON");

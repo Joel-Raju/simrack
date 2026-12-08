@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { ConsoleKey, DeviceRow, PaletteRow } from "types.slint";
+import { ConsoleKey, DeviceRow, PaletteRow, SavedSpotRow } from "types.slint";
 import { Console } from "console.slint";
 import { Motion } from "motion.slint";
 import { Sidebar } from "sidebar.slint";
@@ -27,6 +27,17 @@ export component MainWindow inherits Window {
     in property <string> console-eyebrow: "";
     in property <string> console-name: "";
     in property <string> console-caption: "";
+    in-out property <string> location-latitude: "";
+    in-out property <string> location-longitude: "";
+    in-out property <string> location-spot-name: "";
+    in property <[SavedSpotRow]> location-spots: [];
+    in property <bool> location-can-clear: true;
+    in property <bool> location-enabled: true;
+    callback location-set(string, string);
+    callback location-clear();
+    callback location-spot-chosen(string);
+    callback location-spot-remove(string);
+    callback location-spot-save(string, string, string);
 
     in-out property <string> selected-id: "";
     in-out property <string> search-query: "";
@@ -217,7 +228,18 @@ export component MainWindow inherits Window {
                 eyebrow: root.console-eyebrow;
                 name: root.console-name;
                 caption: root.console-caption;
+                location-latitude <=> root.location-latitude;
+                location-longitude <=> root.location-longitude;
+                location-spot-name <=> root.location-spot-name;
+                saved-spots: root.location-spots;
+                location-can-clear: root.location-can-clear;
+                location-enabled: root.location-enabled;
                 action(id) => { root.console-action(id); }
+                location-set(lat, lon) => { root.location-set(lat, lon); }
+                location-clear() => { root.location-clear(); }
+                location-spot-chosen(name) => { root.location-spot-chosen(name); }
+                location-spot-remove(name) => { root.location-spot-remove(name); }
+                location-spot-save(name, lat, lon) => { root.location-spot-save(name, lat, lon); }
             }
         }
     }
@@ -232,6 +254,7 @@ export component MainWindow inherits Window {
         y: root.height - self.height - 28px;
         details-clicked => { root.toast-details-open(); }
         reveal => { root.toast-reveal(); }
+        dismissed => { root.toast-visible = false; }
     }
 
     Dialog {

@@ -278,6 +278,7 @@ fn busy_label(action: &str) -> &'static str {
         "shutdown" => "Shutting down…",
         "restart" => "Restarting…",
         "rotate" => "Rotating…",
+        "location" => "Setting location…",
         "wipe" => "Wiping…",
         "delete" => "Deleting…",
         _ => "Working…",

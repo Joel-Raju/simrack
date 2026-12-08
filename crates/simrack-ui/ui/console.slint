@@ -1,6 +1,7 @@
 import { Theme } from "theme.slint";
-import { ConsoleKey } from "types.slint";
+import { ConsoleKey, SavedSpotRow } from "types.slint";
 import { Card, DisplayPanel, Key } from "components/components.slint";
+import { LocationCard } from "location.slint";
 
 export component Console inherits Rectangle {
     in property <[ConsoleKey]> keys: [];
@@ -8,7 +9,18 @@ export component Console inherits Rectangle {
     in property <string> name: "";
     in property <string> caption: "";
     in property <length> window-width: 1200px;
+    in-out property <string> location-latitude: "";
+    in-out property <string> location-longitude: "";
+    in-out property <string> location-spot-name: "";
+    in property <[SavedSpotRow]> saved-spots: [];
+    in property <bool> location-can-clear: true;
+    in property <bool> location-enabled: true;
     callback action(string);
+    callback location-set(string, string);
+    callback location-clear();
+    callback location-spot-chosen(string);
+    callback location-spot-remove(string);
+    callback location-spot-save(string, string, string);
 
     background: transparent;
 
@@ -40,9 +52,18 @@ export component Console inherits Rectangle {
 
         if root.window-width < 1080px : VerticalLayout {
             spacing: Theme.space-22;
-            Card {
-                title: "Location";
-                body: "Saved spots and coordinate controls arrive in M4.";
+            LocationCard {
+                latitude <=> root.location-latitude;
+                longitude <=> root.location-longitude;
+                spot-name <=> root.location-spot-name;
+                spots: root.saved-spots;
+                can-clear: root.location-can-clear;
+                enabled: root.location-enabled;
+                location-set(lat, lon) => { root.location-set(lat, lon); }
+                location-clear() => { root.location-clear(); }
+                spot-chosen(name) => { root.location-spot-chosen(name); }
+                spot-removed(name) => { root.location-spot-remove(name); }
+                spot-saved(name, lat, lon) => { root.location-spot-save(name, lat, lon); }
             }
             Card {
                 title: "Appearance";
@@ -52,10 +73,19 @@ export component Console inherits Rectangle {
 
         if root.window-width >= 1080px : HorizontalLayout {
             spacing: Theme.space-22;
-            Card {
+            LocationCard {
                 horizontal-stretch: 1;
-                title: "Location";
-                body: "Saved spots and coordinate controls arrive in M4.";
+                latitude <=> root.location-latitude;
+                longitude <=> root.location-longitude;
+                spot-name <=> root.location-spot-name;
+                spots: root.saved-spots;
+                can-clear: root.location-can-clear;
+                enabled: root.location-enabled;
+                location-set(lat, lon) => { root.location-set(lat, lon); }
+                location-clear() => { root.location-clear(); }
+                spot-chosen(name) => { root.location-spot-chosen(name); }
+                spot-removed(name) => { root.location-spot-remove(name); }
+                spot-saved(name, lat, lon) => { root.location-spot-save(name, lat, lon); }
             }
             Card {
                 horizontal-stretch: 1;

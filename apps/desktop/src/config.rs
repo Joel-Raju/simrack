@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use directories::{BaseDirs, ProjectDirs};
 use serde::{Deserialize, Serialize};
+use simrack_core::location::SavedSpot;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -16,7 +17,7 @@ pub enum ThemePreference {
     Dark,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     pub theme: ThemePreference,
@@ -25,6 +26,8 @@ pub struct Config {
     pub sdk_path: Option<String>,
     pub confirm_destructive: bool,
     pub reduce_motion: Option<bool>,
+    #[serde(default = "simrack_core::location::default_saved_spots")]
+    pub saved_spots: Vec<SavedSpot>,
 }
 
 impl Default for Config {
@@ -36,6 +39,7 @@ impl Default for Config {
             sdk_path: None,
             confirm_destructive: true,
             reduce_motion: None,
+            saved_spots: simrack_core::location::default_saved_spots(),
         }
     }
 }
@@ -59,7 +63,6 @@ impl Config {
         }
     }
 
-    #[cfg(test)]
     pub fn save(&self, path: &Path) -> io::Result<()> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
@@ -174,10 +177,41 @@ mod tests {
             sdk_path: Some("/opt/android".to_string()),
             confirm_destructive: false,
             reduce_motion: Some(true),
+            saved_spots: vec![SavedSpot::new("Golden Gate Bridge", 37.8199, -122.4783)],
         };
 
         config.save(&path).unwrap();
         assert_eq!(Config::load(&path), config);
+    }
+
+    #[test]
+    fn saved_spots_persist_roundtrip() {
+        let temp = TempDir::new().unwrap();
+        let path = temp.path().join("SimRack/config.toml");
+        let mut config = Config::default();
+        config
+            .saved_spots
+            .push(SavedSpot::new("Tokyo Station", 35.6812, 139.7671));
+        config.saved_spots.remove(0);
+
+        config.save(&path).unwrap();
+        let loaded = Config::load(&path);
+        assert_eq!(loaded.saved_spots, config.saved_spots);
+        assert_eq!(loaded.saved_spots[0].name, "Times Square");
+        assert_eq!(loaded.saved_spots[2].name, "Tokyo Station");
+    }
+
+    #[test]
+    fn missing_saved_spots_fall_back_to_the_defaults() {
+        let temp = TempDir::new().unwrap();
+        let path = temp.path().join("config.toml");
+        fs::write(&path, "theme = \"dark\"\n").unwrap();
+
+        let config = Config::load(&path);
+        assert_eq!(
+            config.saved_spots,
+            simrack_core::location::default_saved_spots()
+        );
     }
 
     #[test]

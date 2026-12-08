@@ -8,6 +8,7 @@ use std::time::{Duration, Instant, SystemTime};
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
+use simrack_core::location::Location;
 use simrack_core::record::Recording;
 use simrack_core::rotate::Rotation;
 use simrack_core::{
@@ -365,6 +366,33 @@ impl DeviceProvider for IosProvider {
             }
             return Err(nonzero(output));
         }
+    }
+
+    async fn set_location(&self, id: &DeviceId, location: Location) -> Result<(), SimError> {
+        ensure_ios(id)?;
+        self.ensure_booted(id).await?;
+
+        let pair = location.simctl_arg();
+        let output = self
+            .execute(simctl(&["location", id.value(), "set", pair.as_str()]))
+            .await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(())
+    }
+
+    async fn clear_location(&self, id: &DeviceId) -> Result<(), SimError> {
+        ensure_ios(id)?;
+        self.ensure_booted(id).await?;
+
+        let output = self
+            .execute(simctl(&["location", id.value(), "clear"]))
+            .await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(())
     }
 
     async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError> {
@@ -1116,6 +1144,40 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(error, SimError::State(_)), "{error:?}");
+    }
+
+    #[tokio::test]
+    async fn location_sets_and_clears_with_simctl() {
+        let fake = FakeRunner::new();
+        fake.script(
+            command("devices"),
+            FakeResponse::ok(devices_with_state("Booted")),
+        );
+        fake.script(
+            simctl(&["location", IOS_UDID, "set", "37.8199,-122.4783"]),
+            FakeResponse::ok(""),
+        );
+        fake.script(
+            simctl(&["location", IOS_UDID, "clear"]),
+            FakeResponse::ok(""),
+        );
+
+        let location = Location::new(37.8199, -122.4783).unwrap();
+        let provider = provider(fake.clone());
+        provider.set_location(&ios_id(), location).await.unwrap();
+        provider.clear_location(&ios_id()).await.unwrap();
+
+        assert_eq!(
+            fake.calls()[1],
+            call(
+                "xcrun",
+                &["simctl", "location", IOS_UDID, "set", "37.8199,-122.4783"]
+            )
+        );
+        assert_eq!(
+            fake.calls()[3],
+            call("xcrun", &["simctl", "location", IOS_UDID, "clear"])
+        );
     }
 
     #[tokio::test]

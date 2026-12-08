@@ -6,6 +6,7 @@ mod disk;
 mod dispatch;
 mod domain;
 mod error;
+pub mod location;
 mod provider;
 pub mod record;
 mod refresh;

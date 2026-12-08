@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
+use simrack_core::location::Location;
 use simrack_core::record::Recording;
 use simrack_core::rotate::Rotation;
 use simrack_core::{
@@ -529,6 +530,45 @@ impl DeviceProvider for AndroidProvider {
             return Err(nonzero(output));
         }
         Ok(())
+    }
+
+    async fn set_location(&self, id: &DeviceId, location: Location) -> Result<(), SimError> {
+        ensure_android(id)?;
+        let adb = self.sdk.require_adb()?;
+        let serial = self.find_running(id.value()).await?.ok_or_else(|| {
+            SimError::State("boot the emulator before setting a location".to_string())
+        })?;
+
+        // The emulator console takes longitude first; getting this order wrong
+        // silently places the device in the wrong hemisphere.
+        let longitude = location.longitude.to_string();
+        let latitude = location.latitude.to_string();
+        let output = self
+            .run(
+                adb,
+                &[
+                    "-s",
+                    serial.as_str(),
+                    "emu",
+                    "geo",
+                    "fix",
+                    longitude.as_str(),
+                    latitude.as_str(),
+                ],
+            )
+            .await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(())
+    }
+
+    async fn clear_location(&self, id: &DeviceId) -> Result<(), SimError> {
+        ensure_android(id)?;
+        Err(SimError::State(
+            "the Android emulator console cannot clear a simulated location; set another spot instead"
+                .to_string(),
+        ))
     }
 
     async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError> {
@@ -1566,6 +1606,70 @@ mod tests {
             .rotate(&booted_device(), Rotation::Right)
             .await
             .unwrap_err();
+        assert!(matches!(error, SimError::State(_)), "{error:?}");
+    }
+
+    #[tokio::test]
+    async fn location_uses_longitude_before_latitude() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        script_list(
+            &fake,
+            "Pixel_9a\n",
+            "List of devices attached\nemulator-5554\tdevice\n\n",
+        );
+        script_avd_name(&fake, SERIAL, AVD_NAME);
+        fake.script(
+            ToolCommand::new(ADB).args(["-s", SERIAL, "emu", "geo", "fix", "-122.4783", "37.8199"]),
+            FakeResponse::ok("OK\n"),
+        );
+
+        let provider = provider(fake.clone(), &temp);
+        let location = Location::new(37.8199, -122.4783).unwrap();
+        provider
+            .set_location(&android_id(), location)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            fake.calls().last().unwrap(),
+            &(
+                PathBuf::from(ADB),
+                vec![
+                    OsString::from("-s"),
+                    OsString::from(SERIAL),
+                    OsString::from("emu"),
+                    OsString::from("geo"),
+                    OsString::from("fix"),
+                    OsString::from("-122.4783"),
+                    OsString::from("37.8199")
+                ]
+            ),
+            "geo fix takes longitude first"
+        );
+    }
+
+    #[tokio::test]
+    async fn location_rejects_a_shutdown_emulator() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        script_list(&fake, "Pixel_9a\n", "List of devices attached\n\n");
+
+        let provider = provider(fake, &temp);
+        let location = Location::new(37.8199, -122.4783).unwrap();
+        let error = provider
+            .set_location(&android_id(), location)
+            .await
+            .unwrap_err();
+        assert!(matches!(error, SimError::State(_)), "{error:?}");
+    }
+
+    #[tokio::test]
+    async fn location_clear_is_rejected_on_android() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        let provider = provider(fake, &temp);
+        let error = provider.clear_location(&android_id()).await.unwrap_err();
         assert!(matches!(error, SimError::State(_)), "{error:?}");
     }
 

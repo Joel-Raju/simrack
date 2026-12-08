@@ -6,6 +6,7 @@ use async_trait::async_trait;
 
 use crate::domain::{BootOptions, CapabilitySet, CreateOptions, Device, DeviceId, Platform};
 use crate::error::SimError;
+use crate::location::Location;
 use crate::record::Recording;
 use crate::rotate::Rotation;
 
@@ -44,6 +45,14 @@ pub trait DeviceProvider: Send + Sync {
 
     async fn rotate(&self, _device: &Device, _direction: Rotation) -> Result<(), SimError> {
         Err(SimError::Unsupported(crate::domain::Capability::Rotate))
+    }
+
+    async fn set_location(&self, _id: &DeviceId, _location: Location) -> Result<(), SimError> {
+        Err(SimError::Unsupported(crate::domain::Capability::Location))
+    }
+
+    async fn clear_location(&self, _id: &DeviceId) -> Result<(), SimError> {
+        Err(SimError::Unsupported(crate::domain::Capability::Location))
     }
 
     async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError>;

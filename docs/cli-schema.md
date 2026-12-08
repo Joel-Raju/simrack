@@ -54,6 +54,12 @@ both cycle once. iOS sends Cmd+←/→ to DeviceHub, needs macOS Accessibility, 
 brings DeviceHub to the front. `--json` writes
 `{ "ok": true, "id": "...", "direction": "left|right" }`.
 
+`simrack location <device> set <lat> <lon>` sets a simulated location
+(latitude −90..90, longitude −180..180); `clear` clears it on iOS. Android uses
+`adb emu geo fix <lon> <lat>` (longitude first). `--json` writes
+`{ "ok": true, "id": "...", "latitude": ..., "longitude": ..., "cleared": false }`
+or `cleared: true` for clear.
+
 ## `doctor --json`
 
 `simrack doctor --json` writes an array of environment checks:
