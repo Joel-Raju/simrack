@@ -145,9 +145,10 @@ impl ToolStream {
 
         #[cfg(unix)]
         {
-            // The child was spawned by us; a direct signal is the documented cancel path.
+            // The stream owns the process group so cancel can stop any children
+            // the tool spawns (sdkmanager is a launcher around Java).
             unsafe {
-                libc::kill(self.pid as libc::pid_t, libc::SIGINT);
+                libc::kill(-(self.pid as libc::pid_t), libc::SIGINT);
             }
         }
         #[cfg(not(unix))]
@@ -159,6 +160,11 @@ impl ToolStream {
             Ok(Ok(_)) => Ok(()),
             Ok(Err(error)) => Err(error.into()),
             Err(_) => {
+                #[cfg(unix)]
+                unsafe {
+                    libc::kill(-(self.pid as libc::pid_t), libc::SIGKILL);
+                }
+                #[cfg(not(unix))]
                 self.child.start_kill()?;
                 let _ = self.child.wait().await;
                 Ok(())
@@ -210,6 +216,11 @@ impl ToolRunner for RealRunner {
 
     async fn spawn_stream(&self, tool: ToolCommand) -> Result<ToolStream, SimError> {
         let mut command = build_command(&tool);
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            command.as_std_mut().process_group(0);
+        }
         let mut child = command
             .spawn()
             .map_err(|error| spawn_error(&tool.program, error))?;
@@ -580,6 +591,31 @@ mod tests {
         let started = Instant::now();
         stream.cancel().await.unwrap();
         assert!(started.elapsed() < Duration::from_secs(2));
+    }
+
+    #[tokio::test]
+    async fn cancel_kills_children_in_the_process_group() {
+        let mut stream = RealRunner
+            .spawn_stream(ToolCommand::new("sh").args(["-c", "sleep 60 & echo $!; wait"]))
+            .await
+            .unwrap();
+        let child_pid: i32 = stream
+            .next_line()
+            .await
+            .expect("child pid")
+            .trim()
+            .parse()
+            .expect("numeric pid");
+
+        stream.cancel().await.unwrap();
+        tokio::time::sleep(Duration::from_millis(250)).await;
+
+        // Signal 0 only checks whether the process still exists.
+        let alive = unsafe { libc::kill(child_pid, 0) } == 0;
+        assert!(
+            !alive,
+            "child {child_pid} should die with the process group"
+        );
     }
 
     #[tokio::test]

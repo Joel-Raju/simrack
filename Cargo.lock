@@ -4244,6 +4244,7 @@ dependencies = [
  "simrack-fixtures",
  "simrack-ios",
  "simrack-proc",
+ "simrack-sdk",
  "tempfile",
  "tokio",
 ]
@@ -4327,6 +4328,13 @@ dependencies = [
 [[package]]
 name = "simrack-sdk"
 version = "0.1.0"
+dependencies = [
+ "simrack-android",
+ "simrack-core",
+ "simrack-proc",
+ "tempfile",
+ "tokio",
+]
 
 [[package]]
 name = "simrack-ui"

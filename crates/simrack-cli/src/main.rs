@@ -22,6 +22,8 @@ use simrack_core::{
     Platform, SimError, Store,
 };
 use simrack_proc::{RealRunner, ToolCommand, ToolRunner};
+use simrack_sdk::{Download, DownloadEvent, DownloadManager, DownloadState, LicenseChoice};
+use tokio::sync::Notify;
 use tokio::time::sleep;
 
 #[derive(Debug, Parser)]
@@ -174,6 +176,21 @@ enum Commands {
         /// Path to the JSON payload file.
         payload: PathBuf,
     },
+
+    /// List or install Android SDK packages.
+    Sdk {
+        #[command(subcommand)]
+        command: SdkCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum SdkCommand {
+    /// List Android system images.
+    List,
+
+    /// Install an Android SDK package, e.g. system-images;android-36;google_apis;arm64-v8a.
+    Install { package: String },
 }
 
 #[derive(Debug, Subcommand)]
@@ -283,6 +300,9 @@ async fn main() -> ExitCode {
 async fn run(cli: Cli) -> Result<(), Failure> {
     if matches!(&cli.command, Commands::Doctor) {
         return run_doctor(&cli).await;
+    }
+    if let Commands::Sdk { command } = &cli.command {
+        return run_sdk(&cli, command).await;
     }
 
     let providers = Providers::from_env().map_err(Failure::from_sim)?;
@@ -668,7 +688,186 @@ async fn run(cli: Cli) -> Result<(), Failure> {
             }
             Ok(())
         }
+
+        Commands::Sdk { .. } => Ok(()),
     }
+}
+
+async fn run_sdk(cli: &Cli, command: &SdkCommand) -> Result<(), Failure> {
+    let manager = DownloadManager::from_env(Arc::new(RealRunner));
+    match command {
+        SdkCommand::List => {
+            let images = manager.android_images().await.map_err(Failure::from_sim)?;
+            if cli.json {
+                let rows: Vec<serde_json::Value> = images
+                    .iter()
+                    .map(|image| {
+                        serde_json::json!({
+                            "package": image.package,
+                            "api": image.api,
+                            "variant": image.variant,
+                            "abi": image.abi,
+                            "version": image.version,
+                            "installed": image.installed,
+                            "latest": image.latest,
+                        })
+                    })
+                    .collect();
+                println!(
+                    "{}",
+                    serde_json::to_string(&rows).map_err(|error| Failure::error(format!(
+                        "could not encode JSON: {error}"
+                    )))?
+                );
+            } else if !cli.quiet {
+                println!(
+                    "{:<62} {:>4} {:<22} {:<12} {:<10} LATEST",
+                    "PACKAGE", "API", "VARIANT", "ABI", "STATE"
+                );
+                for image in images {
+                    let state = if image.installed { "installed" } else { "" };
+                    let latest = if image.latest { "latest" } else { "" };
+                    println!(
+                        "{:<62} {:>4} {:<22} {:<12} {:<10} {}",
+                        image.package, image.api, image.variant, image.abi, state, latest
+                    );
+                }
+            }
+            Ok(())
+        }
+        SdkCommand::Install { package } => {
+            let cancel = Arc::new(Notify::new());
+            let cancel_task = {
+                let cancel = cancel.clone();
+                tokio::spawn(async move {
+                    if tokio::signal::ctrl_c().await.is_ok() {
+                        cancel.notify_one();
+                    }
+                })
+            };
+            let result =
+                install_android_package(&manager, package, cli.quiet, cancel.clone()).await;
+            cancel_task.abort();
+            result
+        }
+    }
+}
+
+async fn install_android_package(
+    manager: &DownloadManager,
+    package: &str,
+    quiet: bool,
+    cancel: Arc<Notify>,
+) -> Result<(), Failure> {
+    let license_text: Arc<std::sync::Mutex<Option<String>>> = Arc::new(std::sync::Mutex::new(None));
+    let slot = license_text.clone();
+    let download = manager
+        .install_android(
+            package,
+            LicenseChoice::Decline,
+            None,
+            cancel.clone(),
+            move |event| match event {
+                DownloadEvent::Update(download) => print_download(&download, quiet),
+                DownloadEvent::LicenseRequired { text } => {
+                    if let Ok(mut slot) = slot.lock() {
+                        *slot = Some(text);
+                    }
+                }
+            },
+        )
+        .await
+        .map_err(Failure::from_sim)?;
+
+    if download.state == DownloadState::AwaitingLicense {
+        let text = license_text
+            .lock()
+            .ok()
+            .and_then(|slot| slot.clone())
+            .unwrap_or_else(|| {
+                "A license must be accepted before installing this package.".to_string()
+            });
+        eprintln!("\n{text}");
+        if !confirm_license()? {
+            return Err(Failure::error(
+                "license not accepted; nothing was installed".to_string(),
+            ));
+        }
+        let download = manager
+            .install_android(package, LicenseChoice::Accept, None, cancel, |event| {
+                if let DownloadEvent::Update(download) = event {
+                    print_download(&download, quiet);
+                }
+            })
+            .await
+            .map_err(Failure::from_sim)?;
+        finish_download(&download, package, quiet)
+    } else {
+        finish_download(&download, package, quiet)
+    }
+}
+
+fn finish_download(download: &Download, package: &str, quiet: bool) -> Result<(), Failure> {
+    match download.state {
+        DownloadState::Completed => {
+            if !quiet {
+                eprintln!("\nInstalled {package}");
+            }
+            Ok(())
+        }
+        DownloadState::Cancelled => {
+            if !quiet {
+                eprintln!("\nCancelled {package}");
+            }
+            Ok(())
+        }
+        DownloadState::Failed => Err(Failure::error(format!("install failed for {package}"))),
+        _ => Err(Failure::error(format!(
+            "install did not complete for {package} ({})",
+            download.state
+        ))),
+    }
+}
+
+fn print_download(download: &Download, quiet: bool) {
+    if quiet {
+        return;
+    }
+    let percent = download
+        .progress
+        .map(|progress| format!("{:>3.0}%", progress * 100.0))
+        .unwrap_or_else(|| "  - ".to_string());
+    eprint!(
+        "\r{}\t{}\t{:>10}\x1b[K",
+        percent,
+        download.state,
+        human_bytes(download.bytes)
+    );
+    let _ = std::io::stderr().flush();
+}
+
+fn human_bytes(bytes: u64) -> String {
+    const MB: f64 = 1024.0 * 1024.0;
+    const GB: f64 = 1024.0 * 1024.0 * 1024.0;
+    let bytes = bytes as f64;
+    if bytes >= GB {
+        format!("{:.2} GB", bytes / GB)
+    } else if bytes >= MB {
+        format!("{:.1} MB", bytes / MB)
+    } else {
+        format!("{bytes:.0} B")
+    }
+}
+
+fn confirm_license() -> Result<bool, Failure> {
+    eprint!("Accept the license? [y/N] ");
+    let _ = std::io::stderr().flush();
+    let mut answer = String::new();
+    std::io::stdin()
+        .read_line(&mut answer)
+        .map_err(|error| Failure::error(format!("could not read the license answer: {error}")))?;
+    let answer = answer.trim().to_ascii_lowercase();
+    Ok(answer == "y" || answer == "yes")
 }
 
 fn create_parent(path: &Path) -> Result<(), Failure> {

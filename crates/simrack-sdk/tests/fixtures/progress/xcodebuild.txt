@@ -1,0 +1,4 @@
+Downloading iOS 26.2 Simulator...
+25% 8.0 MB/s
+75% 8.0 MB/s
+Download complete.

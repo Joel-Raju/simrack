@@ -7,3 +7,10 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+simrack-android = { path = "../simrack-android" }
+simrack-core = { path = "../simrack-core" }
+simrack-proc = { path = "../simrack-proc" }
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+
+[dev-dependencies]
+tempfile = "3"

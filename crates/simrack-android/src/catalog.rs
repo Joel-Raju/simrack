@@ -159,8 +159,28 @@ pub fn parse_system_images(input: &str) -> Vec<SystemImage> {
         });
     }
 
+    let mut images = dedupe_images(images);
     mark_latest(&mut images);
     images
+}
+
+/// `sdkmanager --list` may list an installed package again under available;
+/// keep one entry per package, preferring the installed row.
+fn dedupe_images(images: Vec<SystemImage>) -> Vec<SystemImage> {
+    let mut unique: Vec<SystemImage> = Vec::with_capacity(images.len());
+    for image in images {
+        if let Some(existing) = unique
+            .iter_mut()
+            .find(|existing| existing.package == image.package)
+        {
+            if image.installed && !existing.installed {
+                *existing = image;
+            }
+        } else {
+            unique.push(image);
+        }
+    }
+    unique
 }
 
 fn mark_latest(images: &mut [SystemImage]) {
