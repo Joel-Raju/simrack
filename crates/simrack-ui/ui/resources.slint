@@ -25,8 +25,8 @@ export component ResourcesCard inherits Rectangle {
     property <bool> advanced-open: false;
     property <bool> has-extra: root.effective-ram != "" || root.warning != "" || root.needs-cold-boot;
     height: root.advanced-open
-        ? (root.has-extra ? 560px : 420px)
-        : (root.has-extra ? 430px : 300px);
+        ? (root.has-extra ? 590px : 460px)
+        : (root.has-extra ? 450px : 330px);
     background: transparent;
 
     Raised {

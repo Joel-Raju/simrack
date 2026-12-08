@@ -96,6 +96,9 @@ export component Console inherits Rectangle {
             }
         }
 
+
+        if root.window-width < 1080px : VerticalLayout {
+            spacing: Theme.space-22;
         if root.resources-visible : ResourcesCard {
             enabled: root.resources-enabled;
             ram-mib: root.resources-ram-mib;
@@ -116,9 +119,6 @@ export component Console inherits Rectangle {
             changed(field, value) => { root.resources-changed(field, value); }
             cold-boot => { root.resources-cold-boot(); }
         }
-
-        if root.window-width < 1080px : VerticalLayout {
-            spacing: Theme.space-22;
             LocationCard {
                 latitude <=> root.location-latitude;
                 longitude <=> root.location-longitude;
@@ -142,56 +142,116 @@ export component Console inherits Rectangle {
                 set-dark-mode(value) => { root.set-dark-mode(value); }
                 set-airplane-mode(value) => { root.set-airplane-mode(value); }
                 set-clean-status-bar(value) => { root.set-clean-status-bar(value); }
+            }
+            MediaCard {
+                enabled: root.media-enabled;
+                choose-file() => { root.choose-file(); }
             }
         }
 
         if root.window-width >= 1080px : HorizontalLayout {
             spacing: Theme.space-22;
             alignment: start;
-            LocationCard {
+            VerticalLayout {
                 horizontal-stretch: 1;
-                latitude <=> root.location-latitude;
-                longitude <=> root.location-longitude;
-                spot-name <=> root.location-spot-name;
-                spots: root.saved-spots;
-                can-clear: root.location-can-clear;
-                enabled: root.location-enabled;
-                location-set(lat, lon) => { root.location-set(lat, lon); }
-                location-clear() => { root.location-clear(); }
-                spot-chosen(name) => { root.location-spot-chosen(name); }
-                spot-removed(name) => { root.location-spot-remove(name); }
-                spot-saved(name, lat, lon) => { root.location-spot-save(name, lat, lon); }
+                spacing: Theme.space-22;
+                alignment: start;
+
+                if root.resources-visible : ResourcesCard {
+                    enabled: root.resources-enabled;
+                    ram-mib: root.resources-ram-mib;
+                    ram-min-mib: root.resources-ram-min-mib;
+                    ram-max-mib: root.resources-ram-max-mib;
+                    storage-gib: root.resources-storage-gib;
+                    storage-min-gib: root.resources-storage-min-gib;
+                    storage-max-gib: root.resources-storage-max-gib;
+                    cores: root.resources-cores;
+                    cores-min: root.resources-cores-min;
+                    cores-max: root.resources-cores-max;
+                    heap-mib: root.resources-heap-mib;
+                    heap-min-mib: root.resources-heap-min-mib;
+                    heap-max-mib: root.resources-heap-max-mib;
+                    effective-ram: root.resources-effective-ram;
+                    warning: root.resources-warning;
+                    needs-cold-boot: root.resources-needs-cold-boot;
+                    changed(field, value) => { root.resources-changed(field, value); }
+                    cold-boot => { root.resources-cold-boot(); }
+                }
+
+                LocationCard {
+                    horizontal-stretch: 1;
+                    latitude <=> root.location-latitude;
+                    longitude <=> root.location-longitude;
+                    spot-name <=> root.location-spot-name;
+                    spots: root.saved-spots;
+                    can-clear: root.location-can-clear;
+                    enabled: root.location-enabled;
+                    location-set(lat, lon) => { root.location-set(lat, lon); }
+                    location-clear() => { root.location-clear(); }
+                    spot-chosen(name) => { root.location-spot-chosen(name); }
+                    spot-removed(name) => { root.location-spot-remove(name); }
+                    spot-saved(name, lat, lon) => { root.location-spot-save(name, lat, lon); }
+                }
             }
-            AppearanceCard {
+            VerticalLayout {
                 width: 360px;
-                dark-mode <=> root.appearance-dark;
-                airplane-mode <=> root.airplane-mode;
-                clean-status-bar <=> root.clean-status-bar;
-                airplane-visible: root.airplane-visible;
-                clean-status-visible: root.clean-status-visible;
-                enabled: root.appearance-enabled;
-                set-dark-mode(value) => { root.set-dark-mode(value); }
-                set-airplane-mode(value) => { root.set-airplane-mode(value); }
-                set-clean-status-bar(value) => { root.set-clean-status-bar(value); }
+                spacing: Theme.space-22;
+                alignment: start;
+
+                AppearanceCard {
+                    dark-mode <=> root.appearance-dark;
+                    airplane-mode <=> root.airplane-mode;
+                    clean-status-bar <=> root.clean-status-bar;
+                    airplane-visible: root.airplane-visible;
+                    clean-status-visible: root.clean-status-visible;
+                    enabled: root.appearance-enabled;
+                    set-dark-mode(value) => { root.set-dark-mode(value); }
+                    set-airplane-mode(value) => { root.set-airplane-mode(value); }
+                    set-clean-status-bar(value) => { root.set-clean-status-bar(value); }
+                }
+
+                MediaCard {
+                    enabled: root.media-enabled;
+                    choose-file() => { root.choose-file(); }
+                }
             }
         }
 
+        if root.window-width < 1080px : VerticalLayout {
+            spacing: Theme.space-22;
 
-        MediaCard {
-            enabled: root.media-enabled;
-            choose-file() => { root.choose-file(); }
+            if root.camera-visible : CameraCard {
+                mode <=> root.camera-mode;
+                enabled: root.camera-enabled;
+                set-camera-mode(mode) => { root.set-camera-mode(mode); }
+            }
+
+            OpenUrlCard {
+                url <=> root.open-url-text;
+                enabled: root.open-url-enabled;
+                open-url(url) => { root.open-url(url); }
+            }
         }
 
-        if root.camera-visible : CameraCard {
-            mode <=> root.camera-mode;
-            enabled: root.camera-enabled;
-            set-camera-mode(mode) => { root.set-camera-mode(mode); }
-        }
+        if root.window-width >= 1080px : HorizontalLayout {
+            spacing: Theme.space-22;
+            alignment: start;
 
-        OpenUrlCard {
-            url <=> root.open-url-text;
-            enabled: root.open-url-enabled;
-            open-url(url) => { root.open-url(url); }
+            if root.camera-visible : CameraCard {
+                horizontal-stretch: 1;
+                height: 255px;
+                mode <=> root.camera-mode;
+                enabled: root.camera-enabled;
+                set-camera-mode(mode) => { root.set-camera-mode(mode); }
+            }
+
+            OpenUrlCard {
+                horizontal-stretch: 1;
+                height: 255px;
+                url <=> root.open-url-text;
+                enabled: root.open-url-enabled;
+                open-url(url) => { root.open-url(url); }
+            }
         }
 
         if root.push-visible : PushCard {
