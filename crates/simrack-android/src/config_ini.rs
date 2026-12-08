@@ -14,10 +14,10 @@ use simrack_core::SimError;
 const KIB: u64 = 1024;
 const MIB: u64 = 1024 * KIB;
 const GIB: u64 = 1024 * MIB;
-const MIN_RAM_BYTES: u64 = 512 * MIB;
+pub const MIN_RAM_BYTES: u64 = 512 * MIB;
 const MIN_HEAP_BYTES: u64 = 16 * MIB;
 const MAX_HEAP_BYTES: u64 = 1024 * MIB;
-const MIN_DISK_BYTES: u64 = GIB;
+pub const MIN_DISK_BYTES: u64 = GIB;
 const MAX_CORES: u32 = 16;
 
 /// Host capacity used to validate edits. Injected so tests do not depend on

@@ -1,11 +1,12 @@
 import { Theme } from "theme.slint";
-import { ConsoleKey, DeviceRow, PaletteRow, SavedSpotRow } from "types.slint";
+import { ConsoleKey, DeviceRow, PaletteRow, SavedSpotRow, WizardOptionRow, WizardStepRow } from "types.slint";
 import { Console } from "console.slint";
 import { Motion } from "motion.slint";
 import { Sidebar } from "sidebar.slint";
 import { Dialog, Toast } from "components/components.slint";
 import { Palette } from "palette.slint";
 import { SimScrollView } from "scrollview.slint";
+import { DeviceWizard } from "wizard.slint";
 
 export component MainWindow inherits Window {
     title: "SimRack";
@@ -103,7 +104,50 @@ export component MainWindow inherits Window {
     callback next-device();
     callback previous-device();
 
-    out property <bool> globals-enabled: !root.palette-open && !sidebar.search-focused;
+    // New-device wizard. The Rust side owns the state machine and sets these.
+    in-out property <bool> wizard-open: false;
+    in property <[WizardStepRow]> wizard-steps: [];
+    in-out property <int> wizard-step: 0;
+    in property <string> wizard-platform: "android";
+    in property <[WizardOptionRow]> wizard-hardware: [];
+    in property <[WizardOptionRow]> wizard-images: [];
+    in-out property <string> wizard-hardware-id: "";
+    in-out property <string> wizard-image-id: "";
+    in-out property <string> wizard-name: "";
+    in property <string> wizard-name-error: "";
+    in property <bool> wizard-resources-visible: false;
+    in-out property <float> wizard-ram-mib: 4096;
+    in property <float> wizard-ram-min-mib: 512;
+    in property <float> wizard-ram-max-mib: 8192;
+    in-out property <float> wizard-storage-gib: 8;
+    in property <float> wizard-storage-min-gib: 1;
+    in property <float> wizard-storage-max-gib: 64;
+    in property <bool> wizard-image-installed: true;
+    in property <bool> wizard-download-needed: false;
+    in property <bool> wizard-downloading: false;
+    in property <float> wizard-download-progress: 0;
+    in property <string> wizard-download-state: "";
+    in property <string> wizard-download-error: "";
+    in property <bool> wizard-can-create: false;
+    in property <string> wizard-create-reason: "";
+    in property <bool> wizard-loading: false;
+    in property <string> wizard-load-error: "";
+
+    callback wizard-close();
+    callback wizard-step-chosen(int);
+    callback wizard-platform-chosen(string);
+    callback wizard-hardware-chosen(string);
+    callback wizard-image-chosen(string);
+    callback wizard-name-edited(string);
+    callback wizard-ram-changed(float);
+    callback wizard-storage-changed(float);
+    callback wizard-download();
+    callback wizard-cancel-download();
+    callback wizard-back();
+    callback wizard-next();
+    callback wizard-create();
+
+    out property <bool> globals-enabled: !root.palette-open && !sidebar.search-focused && !root.wizard-open;
 
     shortcuts := FocusScope {
         width: 100%;
@@ -118,6 +162,11 @@ export component MainWindow inherits Window {
                 }
                 if (root.details-open) {
                     root.details-open = false;
+                    return accept;
+                }
+                if (root.wizard-open) {
+                    root.wizard-open = false;
+                    root.wizard-close();
                     return accept;
                 }
             }
@@ -292,6 +341,56 @@ export component MainWindow inherits Window {
                 set-camera-mode(mode) => { root.set-camera-mode(mode); }
             }
         }
+    }
+
+    DeviceWizard {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        open: root.wizard-open;
+        steps: root.wizard-steps;
+        step-index: root.wizard-step;
+        platform: root.wizard-platform;
+        hardware-options: root.wizard-hardware;
+        image-options: root.wizard-images;
+        selected-hardware: root.wizard-hardware-id;
+        selected-image: root.wizard-image-id;
+        name: root.wizard-name;
+        name-error: root.wizard-name-error;
+        resources-visible: root.wizard-resources-visible;
+        ram-mib: root.wizard-ram-mib;
+        ram-min-mib: root.wizard-ram-min-mib;
+        ram-max-mib: root.wizard-ram-max-mib;
+        storage-gib: root.wizard-storage-gib;
+        storage-min-gib: root.wizard-storage-min-gib;
+        storage-max-gib: root.wizard-storage-max-gib;
+        image-installed: root.wizard-image-installed;
+        download-needed: root.wizard-download-needed;
+        downloading: root.wizard-downloading;
+        download-progress: root.wizard-download-progress;
+        download-state: root.wizard-download-state;
+        download-error: root.wizard-download-error;
+        can-create: root.wizard-can-create;
+        create-reason: root.wizard-create-reason;
+        loading: root.wizard-loading;
+        load-error: root.wizard-load-error;
+        close => {
+            root.wizard-open = false;
+            root.wizard-close();
+        }
+        step-chosen(index) => { root.wizard-step-chosen(index); }
+        platform-chosen(platform) => { root.wizard-platform-chosen(platform); }
+        hardware-chosen(id) => { root.wizard-hardware-chosen(id); }
+        image-chosen(id) => { root.wizard-image-chosen(id); }
+        name-edited(name) => { root.wizard-name-edited(name); }
+        ram-changed(value) => { root.wizard-ram-changed(value); }
+        storage-changed(value) => { root.wizard-storage-changed(value); }
+        download => { root.wizard-download(); }
+        cancel-download => { root.wizard-cancel-download(); }
+        back => { root.wizard-back(); }
+        next => { root.wizard-next(); }
+        create => { root.wizard-create(); }
     }
 
     Toast {

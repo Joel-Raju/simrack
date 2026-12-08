@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use simrack_android::HostResources;
 use simrack_core::appearance::{Appearance, RuntimeControls};
 use simrack_core::location::{Location, SavedSpot};
 use simrack_core::media::{self, FileKind};
@@ -23,17 +24,23 @@ use simrack_core::rotate::{
 use simrack_core::screenshot;
 use simrack_core::shell::Terminal;
 use simrack_core::{
-    Command, Device, DeviceId, DeviceProvider, DeviceState, Dispatcher, Handle as RefreshHandle,
-    Platform, RefreshEngine, SimError, Store,
+    Command, CreateOptions, Device, DeviceId, DeviceProvider, DeviceState, Dispatcher,
+    Handle as RefreshHandle, Platform, RefreshEngine, SimError, Store,
 };
 use simrack_proc::{RealRunner, ToolCommand, ToolRunner};
+use simrack_sdk::{
+    parse_df_available, Download, DownloadEvent, DownloadManager, DownloadState, LicenseChoice,
+};
 use simrack_ui::console::{console_capabilities, ConsoleModel};
 use simrack_ui::palette::PaletteModel;
 use simrack_ui::sidebar::{SidebarFilter, SidebarModel};
+use simrack_ui::wizard::{
+    CreateRequest, ImageOption, ProfileOption, WizardCatalog, WizardLimits, WizardModel,
+};
 use simrack_ui::{MainWindow, SavedSpotRow};
 use slint::ComponentHandle;
 use tokio::runtime::Handle;
-use tokio::sync::watch;
+use tokio::sync::{watch, Notify};
 
 use crate::actions::{command_for_action, ActionController};
 use crate::config::{resolve_dark, AppPaths, Config};
@@ -54,11 +61,17 @@ thread_local! {
     static RUNTIME_STATE: RefCell<HashMap<DeviceId, RuntimeControls>> =
         RefCell::new(HashMap::new());
     static CAMERA_STATE: RefCell<HashMap<DeviceId, String>> = RefCell::new(HashMap::new());
+    static WIZARD: RefCell<Option<WizardModel>> = const { RefCell::new(None) };
+    static WIZARD_HOST: RefCell<Option<simrack_android::HostResources>> = const { RefCell::new(None) };
+    static WIZARD_CANCEL: RefCell<Option<Arc<Notify>>> = const { RefCell::new(None) };
+    static WIZARD_BUSY: Cell<bool> = const { Cell::new(false) };
+    static PENDING_SELECT: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
 enum DialogIntent {
     EnableIosRotate(Device, Rotation),
     OpenAccessibility,
+    AcceptWizardLicense,
 }
 
 /// Slint's `Window.icon` is a no-op on macOS; set the Dock icon through AppKit.
@@ -187,8 +200,131 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             load_runtime_controls_for_selection(&ui, &load_handle);
         }
     });
-    ui.on_new_device(|| {
-        tracing::debug!("new device requested (wizard lands in M5)");
+    let weak = ui.as_weak();
+    let wizard_handle = handle.clone();
+    ui.on_new_device(move || {
+        if let Some(ui) = weak.upgrade() {
+            open_wizard(&ui, &wizard_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_wizard_close(move || {
+        if WIZARD_BUSY.get() {
+            return;
+        }
+        cancel_wizard_download();
+        WIZARD.with(|slot| {
+            *slot.borrow_mut() = None;
+        });
+        if let Some(ui) = weak.upgrade() {
+            ui.set_wizard_open(false);
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_wizard_step_chosen(move |index| {
+        if let Some(ui) = weak.upgrade() {
+            let index = usize::try_from(index).unwrap_or(0);
+            mutate_wizard(&ui, |model| {
+                model.step_from_index(index);
+            });
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_wizard_platform_chosen(move |platform| {
+        if let Some(ui) = weak.upgrade() {
+            let platform = if platform.as_str() == "ios" {
+                Platform::Ios
+            } else {
+                Platform::Android
+            };
+            mutate_wizard(&ui, |model| model.set_platform(platform));
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_wizard_hardware_chosen(move |id| {
+        if let Some(ui) = weak.upgrade() {
+            mutate_wizard(&ui, |model| {
+                model.select_hardware(id.as_str());
+            });
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_wizard_image_chosen(move |id| {
+        if let Some(ui) = weak.upgrade() {
+            mutate_wizard(&ui, |model| {
+                model.select_image(id.as_str());
+            });
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_wizard_name_edited(move |name| {
+        if let Some(ui) = weak.upgrade() {
+            mutate_wizard(&ui, |model| model.set_name(name.as_str()));
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_wizard_ram_changed(move |value| {
+        if let Some(ui) = weak.upgrade() {
+            let value = value.max(0.0).round() as u64;
+            mutate_wizard(&ui, |model| model.set_ram_mib(value));
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_wizard_storage_changed(move |value| {
+        if let Some(ui) = weak.upgrade() {
+            let value = value.max(0.0).round() as u64;
+            mutate_wizard(&ui, |model| model.set_storage_gib(value));
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_wizard_back(move || {
+        if let Some(ui) = weak.upgrade() {
+            mutate_wizard(&ui, |model| {
+                model.go_back();
+            });
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_wizard_next(move || {
+        if let Some(ui) = weak.upgrade() {
+            mutate_wizard(&ui, |model| {
+                model.advance();
+            });
+        }
+    });
+
+    let weak = ui.as_weak();
+    let download_handle = handle.clone();
+    ui.on_wizard_download(move || {
+        if let Some(ui) = weak.upgrade() {
+            start_wizard_download(&ui, LicenseChoice::Decline, &download_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_wizard_cancel_download(move || {
+        cancel_wizard_download();
+        if let Some(ui) = weak.upgrade() {
+            mutate_wizard(&ui, WizardModel::download_cancelled);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let create_handle = handle.clone();
+    ui.on_wizard_create(move || {
+        if let Some(ui) = weak.upgrade() {
+            create_wizard_device(&ui, &create_handle);
+        }
     });
 
     let weak = ui.as_weak();
@@ -360,6 +496,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             ))
                             .await;
                     });
+                }
+                DialogIntent::AcceptWizardLicense => {
+                    if let Some(ui) = weak.upgrade() {
+                        start_wizard_download(&ui, LicenseChoice::Accept, &action_handle);
+                    }
                 }
             }
             return;
@@ -2191,6 +2332,17 @@ fn update_ui(ui: &MainWindow, devices: &[Device]) {
     let selected = SIDEBAR.with(|model| {
         let mut model = model.borrow_mut();
         model.set_devices(devices);
+        if let Some(pending) = PENDING_SELECT.with(|slot| slot.borrow().clone()) {
+            if devices
+                .iter()
+                .any(|device| device.id.to_string() == pending)
+            {
+                model.select(&pending);
+                PENDING_SELECT.with(|slot| {
+                    *slot.borrow_mut() = None;
+                });
+            }
+        }
         ui.set_selected_id(model.selected_id().unwrap_or_default().into());
         model.selected_device()
     });
@@ -2200,6 +2352,649 @@ fn update_ui(ui: &MainWindow, devices: &[Device]) {
         palette.set_selected(selected.as_ref().map(|device| &device.id));
     });
     refresh_console(ui);
+}
+
+const WIZARD_MIB: u64 = 1024 * 1024;
+const WIZARD_GIB: u64 = 1024 * WIZARD_MIB;
+
+fn open_wizard(ui: &MainWindow, handle: &Handle) {
+    // Clear the previous run so reopening does not flash stale rows and
+    // selections while the catalog is loading.
+    ui.set_wizard_open(true);
+    ui.set_wizard_loading(true);
+    ui.set_wizard_load_error("".into());
+    ui.set_wizard_steps(rows_model::<simrack_ui::WizardStepRow>(Vec::new()));
+    ui.set_wizard_step(0);
+    ui.set_wizard_platform("android".into());
+    ui.set_wizard_hardware(rows_model::<simrack_ui::WizardOptionRow>(Vec::new()));
+    ui.set_wizard_images(rows_model::<simrack_ui::WizardOptionRow>(Vec::new()));
+    ui.set_wizard_hardware_id("".into());
+    ui.set_wizard_image_id("".into());
+    ui.set_wizard_name("".into());
+    ui.set_wizard_name_error("".into());
+    ui.set_wizard_resources_visible(false);
+    ui.set_wizard_ram_mib(2048.0);
+    ui.set_wizard_ram_min_mib(512.0);
+    ui.set_wizard_ram_max_mib(8192.0);
+    ui.set_wizard_storage_gib(8.0);
+    ui.set_wizard_storage_min_gib(1.0);
+    ui.set_wizard_storage_max_gib(64.0);
+    ui.set_wizard_image_installed(true);
+    ui.set_wizard_download_needed(false);
+    ui.set_wizard_downloading(false);
+    ui.set_wizard_download_progress(0.0);
+    ui.set_wizard_download_state("".into());
+    ui.set_wizard_download_error("".into());
+    ui.set_wizard_can_create(false);
+    ui.set_wizard_create_reason("".into());
+
+    cancel_wizard_download();
+    WIZARD.with(|slot| {
+        *slot.borrow_mut() = None;
+    });
+    WIZARD_BUSY.set(false);
+
+    let weak = ui.as_weak();
+    let handle = handle.clone();
+    handle.spawn(async move {
+        let result = load_wizard_catalog().await;
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            ui.set_wizard_loading(false);
+            match result {
+                Ok((catalog, host)) => {
+                    WIZARD_HOST.with(|slot| {
+                        *slot.borrow_mut() = Some(host);
+                    });
+                    let platform = if catalog.android_profiles.is_empty()
+                        && !catalog.ios_profiles.is_empty()
+                    {
+                        Platform::Ios
+                    } else {
+                        Platform::Android
+                    };
+                    let limits = limits_from_host(host);
+                    WIZARD.with(|slot| {
+                        *slot.borrow_mut() = Some(WizardModel::new(catalog, platform, limits));
+                    });
+                    apply_wizard(&ui);
+                }
+                Err(error) => {
+                    ui.set_wizard_load_error(
+                        format!("Could not load devices and images: {error}").into(),
+                    );
+                }
+            }
+        });
+    });
+}
+
+async fn load_wizard_catalog() -> Result<(WizardCatalog, HostResources), SimError> {
+    if std::env::var("SIMRACK_FAKE").as_deref() == Ok("1") {
+        return Ok((fake_wizard_catalog(), fake_host_resources()));
+    }
+
+    let runner: Arc<dyn ToolRunner> = Arc::new(RealRunner);
+    let android_provider = simrack_android::AndroidProvider::from_env(runner.clone());
+    let ios_provider = simrack_ios::IosProvider::new(runner.clone());
+    let (android, ios) = tokio::join!(android_provider.catalog(), ios_provider.catalog());
+
+    let mut catalog = WizardCatalog::default();
+    let mut errors = Vec::new();
+
+    match android {
+        Ok(android) => {
+            let (profiles, images) = map_android_catalog(android);
+            catalog.android_profiles = profiles;
+            catalog.android_images = images;
+        }
+        Err(error) => errors.push(format!("Android: {error}")),
+    }
+    match ios {
+        Ok(ios) => {
+            let (profiles, images) = map_ios_catalog(ios);
+            catalog.ios_profiles = profiles;
+            catalog.ios_images = images;
+        }
+        Err(error) => errors.push(format!("iOS: {error}")),
+    }
+
+    if catalog.android_profiles.is_empty() && catalog.ios_profiles.is_empty() {
+        return Err(SimError::State(format!(
+            "no device catalog is available ({})",
+            errors.join("; ")
+        )));
+    }
+
+    let host = detect_host(runner).await;
+    Ok((catalog, host))
+}
+
+fn map_android_catalog(
+    catalog: simrack_android::AndroidCatalog,
+) -> (Vec<ProfileOption>, Vec<ImageOption>) {
+    let profiles = {
+        let mut profiles: Vec<ProfileOption> = catalog
+            .profiles
+            .iter()
+            .map(|profile| ProfileOption {
+                id: profile.id.clone(),
+                name: profile.name.clone(),
+            })
+            .collect();
+        profiles.sort_by_key(|profile| (profile_rank(&profile.id), profile.id.clone()));
+        profiles
+    };
+
+    let mut images: Vec<ImageOption> = catalog
+        .images_for_host()
+        .map(|image| ImageOption {
+            id: image.package.clone(),
+            title: format!("API {} · {}", image.api, variant_label(&image.variant)),
+            caption: format!("{} · {}", image.abi, image.version),
+            api: Some(image.api),
+            installed: image.installed,
+            latest: image.latest,
+        })
+        .collect();
+    images.sort_by(|left, right| {
+        right
+            .installed
+            .cmp(&left.installed)
+            .then_with(|| right.api.cmp(&left.api))
+    });
+
+    (profiles, images)
+}
+
+fn map_ios_catalog(catalog: simrack_ios::IosCatalog) -> (Vec<ProfileOption>, Vec<ImageOption>) {
+    let profiles = {
+        let mut profiles: Vec<ProfileOption> = catalog
+            .device_types
+            .iter()
+            .map(|device| ProfileOption {
+                id: device.identifier.clone(),
+                name: if device.name.is_empty() {
+                    identifier_tail(&device.identifier)
+                } else {
+                    device.name.clone()
+                },
+            })
+            .collect();
+        profiles.sort_by_key(|profile| (profile_rank(&profile.id), profile.id.clone()));
+        profiles
+    };
+
+    let mut images: Vec<ImageOption> = catalog
+        .runtimes
+        .iter()
+        .filter(|runtime| {
+            runtime.platform.eq_ignore_ascii_case("iOS") || runtime.identifier.contains(".iOS-")
+        })
+        .map(|runtime| ImageOption {
+            id: runtime.identifier.clone(),
+            title: if runtime.name.is_empty() {
+                identifier_tail(&runtime.identifier).replace('-', ".")
+            } else {
+                runtime.name.clone()
+            },
+            caption: if runtime.version.is_empty() {
+                identifier_tail(&runtime.identifier)
+            } else {
+                runtime.version.clone()
+            },
+            api: None,
+            installed: true,
+            latest: false,
+        })
+        .collect();
+    images.sort_by_key(|image| std::cmp::Reverse(version_rank(&image.caption)));
+
+    (profiles, images)
+}
+
+fn profile_rank(id: &str) -> u8 {
+    if id == "pixel_9" || id.contains("iPhone-17-Pro") {
+        0
+    } else if id.starts_with("pixel_") || id.contains("iPhone") {
+        1
+    } else if id == "medium_phone" || id.contains("iPad") {
+        2
+    } else {
+        3
+    }
+}
+
+fn variant_label(variant: &str) -> &str {
+    match variant {
+        "google_apis" => "Google APIs",
+        "google_apis_playstore" => "Google Play",
+        other => other,
+    }
+}
+
+fn identifier_tail(identifier: &str) -> String {
+    identifier
+        .rsplit('.')
+        .next()
+        .unwrap_or(identifier)
+        .to_string()
+}
+
+fn version_rank(version: &str) -> u64 {
+    version.split('.').take(3).fold(0, |rank, part| {
+        rank.saturating_mul(100)
+            .saturating_add(part.parse::<u64>().unwrap_or(0))
+    })
+}
+
+async fn detect_host(runner: Arc<dyn ToolRunner>) -> HostResources {
+    let ram_bytes = runner
+        .run(ToolCommand::new("sysctl").args(["-n", "hw.memsize"]))
+        .await
+        .ok()
+        .filter(|output| output.success())
+        .and_then(|output| output.stdout_lossy().trim().parse::<u64>().ok())
+        .unwrap_or(16 * WIZARD_GIB);
+
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| PathBuf::from("/"));
+    let free_disk_bytes = runner
+        .run(ToolCommand::new("df").arg("-k").arg(home))
+        .await
+        .ok()
+        .filter(|output| output.success())
+        .and_then(|output| parse_df_available(&output.stdout_lossy()))
+        .unwrap_or(64 * WIZARD_GIB);
+
+    HostResources {
+        ram_bytes,
+        free_disk_bytes,
+        cpu_cores: std::thread::available_parallelism()
+            .map(|count| count.get() as u32)
+            .unwrap_or(1),
+    }
+}
+
+fn limits_from_host(host: HostResources) -> WizardLimits {
+    WizardLimits {
+        ram_min_mib: simrack_android::MIN_RAM_BYTES / WIZARD_MIB,
+        ram_max_mib: (host.ram_bytes / 2 / WIZARD_MIB)
+            .max(simrack_android::MIN_RAM_BYTES / WIZARD_MIB),
+        storage_min_gib: simrack_android::MIN_DISK_BYTES / WIZARD_GIB,
+        storage_max_gib: (host.free_disk_bytes / WIZARD_GIB)
+            .max(simrack_android::MIN_DISK_BYTES / WIZARD_GIB),
+    }
+}
+
+fn fake_host_resources() -> HostResources {
+    HostResources {
+        ram_bytes: 16 * WIZARD_GIB,
+        free_disk_bytes: 512 * WIZARD_GIB,
+        cpu_cores: 8,
+    }
+}
+
+fn fake_wizard_catalog() -> WizardCatalog {
+    WizardCatalog {
+        android_profiles: vec![
+            ProfileOption {
+                id: "pixel_9".to_string(),
+                name: "Pixel 9".to_string(),
+            },
+            ProfileOption {
+                id: "pixel_tablet".to_string(),
+                name: "Pixel Tablet".to_string(),
+            },
+        ],
+        android_images: vec![ImageOption {
+            id: "system-images;android-36;google_apis;arm64-v8a".to_string(),
+            title: "API 36 · Google APIs".to_string(),
+            caption: "arm64-v8a · 7.0.0".to_string(),
+            api: Some(36),
+            installed: true,
+            latest: true,
+        }],
+        ios_profiles: vec![ProfileOption {
+            id: "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro".to_string(),
+            name: "iPhone 17 Pro".to_string(),
+        }],
+        ios_images: vec![ImageOption {
+            id: "com.apple.CoreSimulator.SimRuntime.iOS-26-2".to_string(),
+            title: "iOS 26.2".to_string(),
+            caption: "26.2".to_string(),
+            api: None,
+            installed: true,
+            latest: true,
+        }],
+    }
+}
+
+fn mutate_wizard(ui: &MainWindow, mutate: impl FnOnce(&mut WizardModel)) {
+    WIZARD.with(|slot| {
+        if let Some(model) = slot.borrow_mut().as_mut() {
+            mutate(model);
+        }
+    });
+    apply_wizard(ui);
+}
+
+fn apply_wizard(ui: &MainWindow) {
+    WIZARD.with(|slot| {
+        let model = slot.borrow();
+        let Some(model) = model.as_ref() else {
+            return;
+        };
+
+        ui.set_wizard_steps(rows_model(model.step_rows()));
+        ui.set_wizard_step(model.step().index() as i32);
+        ui.set_wizard_platform(
+            match model.platform() {
+                Platform::Ios => "ios",
+                Platform::Android => "android",
+            }
+            .into(),
+        );
+        ui.set_wizard_hardware(rows_model(model.hardware_rows()));
+        ui.set_wizard_images(rows_model(model.image_rows()));
+        ui.set_wizard_hardware_id(model.selected_hardware_id().unwrap_or_default().into());
+        ui.set_wizard_image_id(model.selected_image_id().unwrap_or_default().into());
+        ui.set_wizard_name(model.name().into());
+        ui.set_wizard_name_error(model.name_error().unwrap_or_default().into());
+        ui.set_wizard_resources_visible(model.resources_visible());
+
+        let limits = model.limits();
+        ui.set_wizard_ram_mib(model.ram_mib() as f32);
+        ui.set_wizard_ram_min_mib(limits.ram_min_mib as f32);
+        ui.set_wizard_ram_max_mib(limits.ram_max_mib as f32);
+        ui.set_wizard_storage_gib(model.storage_gib() as f32);
+        ui.set_wizard_storage_min_gib(limits.storage_min_gib as f32);
+        ui.set_wizard_storage_max_gib(limits.storage_max_gib as f32);
+
+        ui.set_wizard_image_installed(model.image_installed());
+        ui.set_wizard_download_needed(model.download_needed());
+        ui.set_wizard_downloading(model.downloading());
+
+        let (progress, state, error) = match model.download() {
+            Some(download) => {
+                let state = if download.failed.is_some() {
+                    "Download failed"
+                } else if download.finalizing {
+                    "Finalizing…"
+                } else {
+                    "Downloading…"
+                };
+                (
+                    download.progress_percent as f32 / 100.0,
+                    state.to_string(),
+                    download.failed.clone().unwrap_or_default(),
+                )
+            }
+            None => (0.0, String::new(), String::new()),
+        };
+        ui.set_wizard_download_progress(progress);
+        ui.set_wizard_download_state(state.into());
+        ui.set_wizard_download_error(error.into());
+
+        let busy = WIZARD_BUSY.get();
+        ui.set_wizard_can_create(model.can_create() && !busy);
+        ui.set_wizard_create_reason(
+            if busy {
+                "Creating the device…".to_string()
+            } else {
+                model.create_reason()
+            }
+            .into(),
+        );
+    });
+}
+
+fn rows_model<T: Clone + 'static>(rows: Vec<T>) -> slint::ModelRc<T> {
+    slint::ModelRc::from(Rc::new(slint::VecModel::from(rows)))
+}
+
+fn cancel_wizard_download() {
+    if let Some(cancel) = WIZARD_CANCEL.with(|slot| slot.borrow_mut().take()) {
+        cancel.notify_one();
+    }
+}
+
+fn start_wizard_download(ui: &MainWindow, choice: LicenseChoice, handle: &Handle) {
+    let package = WIZARD.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let model = slot.as_mut()?;
+        if !model.start_download() {
+            return None;
+        }
+        model.selected_image_id().map(str::to_string)
+    });
+    let Some(package) = package else {
+        return;
+    };
+
+    apply_wizard(ui);
+    let cancel = Arc::new(Notify::new());
+    WIZARD_CANCEL.with(|slot| {
+        *slot.borrow_mut() = Some(cancel.clone());
+    });
+
+    let weak = ui.as_weak();
+    let handle = handle.clone();
+    handle.spawn(async move {
+        let manager = DownloadManager::from_env(Arc::new(RealRunner));
+        let license_text = Arc::new(std::sync::Mutex::new(None::<String>));
+        let license_slot = license_text.clone();
+        let progress_weak = weak.clone();
+
+        let result = manager
+            .install_android(&package, choice, None, cancel, move |event| match event {
+                DownloadEvent::Update(download) => {
+                    push_wizard_download(progress_weak.clone(), download);
+                }
+                DownloadEvent::LicenseRequired { text } => {
+                    if let Ok(mut slot) = license_slot.lock() {
+                        *slot = Some(text);
+                    }
+                }
+            })
+            .await;
+
+        let text = license_text
+            .lock()
+            .ok()
+            .and_then(|slot| slot.clone())
+            .unwrap_or_default();
+
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            WIZARD_CANCEL.with(|slot| {
+                slot.borrow_mut().take();
+            });
+            match result {
+                Ok(download) if download.state == DownloadState::AwaitingLicense => {
+                    WIZARD.with(|slot| {
+                        if let Some(model) = slot.borrow_mut().as_mut() {
+                            model.download_cancelled();
+                        }
+                    });
+                    apply_wizard(&ui);
+                    show_wizard_license(&ui, text);
+                }
+                Ok(download) if download.state == DownloadState::Completed => {
+                    WIZARD.with(|slot| {
+                        if let Some(model) = slot.borrow_mut().as_mut() {
+                            model.mark_image_installed();
+                        }
+                    });
+                    apply_wizard(&ui);
+                }
+                Ok(download) if download.state == DownloadState::Cancelled => {
+                    WIZARD.with(|slot| {
+                        if let Some(model) = slot.borrow_mut().as_mut() {
+                            model.download_cancelled();
+                        }
+                    });
+                    apply_wizard(&ui);
+                }
+                Ok(download) => {
+                    WIZARD.with(|slot| {
+                        if let Some(model) = slot.borrow_mut().as_mut() {
+                            model.download_failed(format!("{}", download.state));
+                        }
+                    });
+                    apply_wizard(&ui);
+                }
+                Err(error) => {
+                    WIZARD.with(|slot| {
+                        if let Some(model) = slot.borrow_mut().as_mut() {
+                            model.download_failed(format!("{error}"));
+                        }
+                    });
+                    apply_wizard(&ui);
+                }
+            }
+        });
+    });
+}
+
+fn push_wizard_download(weak: slint::Weak<MainWindow>, download: Download) {
+    let _ = slint::invoke_from_event_loop(move || {
+        let Some(ui) = weak.upgrade() else {
+            return;
+        };
+        WIZARD.with(|slot| {
+            if let Some(model) = slot.borrow_mut().as_mut() {
+                model.update_download(
+                    download.progress.unwrap_or(0.0),
+                    download.state == DownloadState::Finalizing,
+                );
+            }
+        });
+        apply_wizard(&ui);
+    });
+}
+
+fn show_wizard_license(ui: &MainWindow, text: String) {
+    DIALOG_INTENT.with(|slot| {
+        *slot.borrow_mut() = Some(DialogIntent::AcceptWizardLicense);
+    });
+    ui.set_dialog_title("Android SDK license".into());
+    ui.set_dialog_message(
+        if text.trim().is_empty() {
+            "A license must be accepted before installing this image.".to_string()
+        } else {
+            text
+        }
+        .into(),
+    );
+    ui.set_dialog_confirm_label("Accept".into());
+    ui.set_dialog_destructive(false);
+    ui.set_dialog_open(true);
+}
+
+fn create_wizard_device(ui: &MainWindow, handle: &Handle) {
+    if WIZARD_BUSY.get() {
+        return;
+    }
+
+    let prepared = WIZARD.with(|slot| {
+        let slot = slot.borrow();
+        let model = slot.as_ref()?;
+        if !model.can_create() {
+            return None;
+        }
+        let request = model.create_request()?;
+        let resources = if model.resources_visible() {
+            Some((model.ram_mib(), model.storage_gib()))
+        } else {
+            None
+        };
+        let host = WIZARD_HOST.with(|slot| *slot.borrow())?;
+        Some((request, resources, host, model.platform()))
+    });
+    let Some((request, resources, host, platform)) = prepared else {
+        return;
+    };
+    let Some(providers) = PROVIDERS.with(|slot| slot.borrow().clone()) else {
+        return;
+    };
+
+    WIZARD_BUSY.set(true);
+    apply_wizard(ui);
+
+    let weak = ui.as_weak();
+    let handle = handle.clone();
+    handle.spawn(async move {
+        let provider = match platform {
+            Platform::Ios => providers.ios,
+            Platform::Android => providers.android,
+        };
+        let result = create_and_apply(&provider, &request, resources, &host).await;
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            WIZARD_BUSY.set(false);
+            match result {
+                Ok(id) => {
+                    PENDING_SELECT.with(|slot| {
+                        *slot.borrow_mut() = Some(id.to_string());
+                    });
+                    WIZARD.with(|slot| {
+                        *slot.borrow_mut() = None;
+                    });
+                    ui.set_wizard_open(false);
+                    REFRESH.with(|slot| {
+                        if let Some(refresh) = slot.borrow().as_ref() {
+                            refresh.request_refresh();
+                        }
+                    });
+                    ui.set_status_text(format!("Creating {}…", id.value()).into());
+                }
+                Err(error) => {
+                    apply_wizard(&ui);
+                    show_toast(
+                        &ui,
+                        format!("Could not create the device: {error}"),
+                        &error.fix_hint().unwrap_or_default(),
+                        "",
+                    );
+                }
+            }
+        });
+    });
+}
+
+async fn create_and_apply(
+    provider: &Arc<dyn DeviceProvider>,
+    request: &CreateRequest,
+    resources: Option<(u64, u64)>,
+    host: &HostResources,
+) -> Result<DeviceId, SimError> {
+    let id = provider
+        .create(&CreateOptions {
+            name: request.name.clone(),
+            device_type: request.device_type.clone(),
+            runtime: request.runtime.clone(),
+        })
+        .await?;
+
+    if let Some((ram_mib, storage_gib)) = resources {
+        let path =
+            simrack_android::default_avd_home().join(format!("{}.avd/config.ini", request.name));
+        let mut config = simrack_android::ConfigIni::load(&path)?;
+        config.set_ram(ram_mib.saturating_mul(WIZARD_MIB), host)?;
+        config.set_disk(storage_gib.saturating_mul(WIZARD_GIB), host)?;
+        config.write_atomic(&path)?;
+    }
+
+    Ok(id)
 }
 
 fn apply_sidebar_selection(ui: &MainWindow) {

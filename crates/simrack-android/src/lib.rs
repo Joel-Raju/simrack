@@ -8,8 +8,19 @@ pub use catalog::{
     abi_for_arch, display_name, host_abi, parse_hardware_profiles, parse_system_images,
     AndroidCatalog, HardwareProfile, SystemImage,
 };
-pub use config_ini::{CameraMode, CameraPosition, ConfigChange, ConfigIni, HostResources};
+pub use config_ini::{
+    CameraMode, CameraPosition, ConfigChange, ConfigIni, HostResources, MIN_DISK_BYTES,
+    MIN_RAM_BYTES,
+};
 pub use provider::AndroidProvider;
+
+/// The default AVD directory (`$HOME/.android/avd`).
+pub fn default_avd_home() -> PathBuf {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default()
+        .join(".android/avd")
+}
 
 use std::ffi::OsString;
 use std::fs;

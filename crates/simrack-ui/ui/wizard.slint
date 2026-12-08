@@ -1,0 +1,715 @@
+import { Theme } from "theme.slint";
+import { WizardOptionRow, WizardStepRow } from "types.slint";
+import { Inset, Key, Pill, Raised, Slider } from "components/components.slint";
+import { SimScrollView } from "scrollview.slint";
+
+component StepRow inherits Rectangle {
+    in property <int> number: 1;
+    in property <string> title: "Platform";
+    in property <string> caption: "";
+    // 0 = upcoming, 1 = current, 2 = completed.
+    in property <int> state: 0;
+    callback clicked();
+
+    height: 58px;
+    background: transparent;
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-description: root.caption;
+    accessible-checked: root.state == 1;
+
+    Rectangle {
+        x: 0;
+        y: 10px;
+        width: 32px;
+        height: 32px;
+        border-radius: 16px;
+        background: root.state == 0 ? Theme.surface : (root.state == 1 ? Theme.accent : Theme.status-ok);
+        drop-shadow-color: Theme.shadow-dark;
+        drop-shadow-blur: 4px;
+        drop-shadow-offset-y: 2px;
+
+        Text {
+            width: 100%;
+            height: 100%;
+            text: root.state == 2 ? "✓" : root.number;
+            color: root.state == 0 ? Theme.text-muted : Theme.on-accent;
+            font-family: Theme.font-mono;
+            font-size: Theme.type-mono-value;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    Text {
+        x: 46px;
+        y: 6px;
+        width: parent.width - 46px;
+        height: 22px;
+        text: root.title;
+        color: root.state == 0 ? Theme.text-muted : Theme.text;
+        font-family: Theme.font-ui;
+        font-size: Theme.type-body;
+        font-weight: root.state == 1 ? 700 : 500;
+        vertical-alignment: center;
+    }
+
+    Text {
+        x: 46px;
+        y: 28px;
+        width: parent.width - 46px;
+        height: 20px;
+        text: root.caption;
+        color: Theme.text-muted;
+        font-family: Theme.font-ui;
+        font-size: Theme.type-caption;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component OptionRow inherits Rectangle {
+    in property <string> title: "";
+    in property <string> caption: "";
+    in property <string> badge: "";
+    in property <bool> selected: false;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 64px;
+    background: transparent;
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-description: root.caption;
+    accessible-checked: root.selected;
+    accessible-enabled: root.enabled;
+
+    if root.selected : Inset {
+        width: 100%;
+        height: 100%;
+        radius: Theme.radius-field;
+    }
+
+    if !root.selected : Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: Theme.radius-field;
+        background: Theme.surface;
+        drop-shadow-color: Theme.shadow-dark;
+        drop-shadow-blur: 8px;
+        drop-shadow-offset-x: 3px;
+        drop-shadow-offset-y: 3px;
+        opacity: root.enabled ? 1 : 0.55;
+    }
+
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        spacing: Theme.space-12;
+
+        VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 2px;
+            alignment: center;
+
+            Text {
+                text: root.title;
+                color: root.enabled ? Theme.text : Theme.text-muted;
+                font-family: Theme.font-ui;
+                font-size: Theme.type-body;
+                font-weight: root.selected ? 700 : 500;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.caption;
+                color: Theme.text-muted;
+                font-family: Theme.font-mono;
+                font-size: Theme.type-mono-label;
+                overflow: elide;
+            }
+        }
+
+        Text {
+            visible: root.badge != "";
+            text: root.badge;
+            color: (root.badge == "Installed" || root.badge == "Installed · Latest")
+                ? Theme.status-ok
+                : Theme.text-muted;
+            font-family: Theme.font-mono;
+            font-size: Theme.type-mono-label;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+        }
+    }
+
+    TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+component ProgressBar inherits Rectangle {
+    in property <float> progress: 0;
+    height: 12px;
+    border-radius: 6px;
+    background: Theme.surface;
+    inner-shadow-color: Theme.shadow-dark;
+    inner-shadow-blur: 7px;
+    inner-shadow-offset-y: 2px;
+
+    Rectangle {
+        width: root.width * root.progress;
+        height: 100%;
+        border-radius: 6px;
+        background: Theme.accent;
+    }
+}
+
+export component DeviceWizard inherits Rectangle {
+    in-out property <bool> open: false;
+    in property <[WizardStepRow]> steps: [];
+    in-out property <int> step-index: 0;
+    in property <string> platform: "android";
+
+    in property <[WizardOptionRow]> hardware-options: [];
+    in property <[WizardOptionRow]> image-options: [];
+    in-out property <string> selected-hardware: "";
+    in-out property <string> selected-image: "";
+
+    in-out property <string> name: "";
+    in property <string> name-error: "";
+    in property <bool> resources-visible: false;
+    in-out property <float> ram-mib: 4096;
+    in property <float> ram-min-mib: 512;
+    in property <float> ram-max-mib: 8192;
+    in-out property <float> storage-gib: 8;
+    in property <float> storage-min-gib: 1;
+    in property <float> storage-max-gib: 64;
+
+    in property <bool> image-installed: true;
+    in property <bool> download-needed: false;
+    in property <bool> downloading: false;
+    in property <float> download-progress: 0;
+    in property <string> download-state: "";
+    in property <string> download-error: "";
+
+    in property <bool> can-create: false;
+    in property <string> create-reason: "";
+    in property <bool> loading: false;
+    in property <string> load-error: "";
+
+    callback close();
+    callback step-chosen(int);
+    callback platform-chosen(string);
+    callback hardware-chosen(string);
+    callback image-chosen(string);
+    callback name-edited(string);
+    callback ram-changed(float);
+    callback storage-changed(float);
+    callback download();
+    callback cancel-download();
+    callback back();
+    callback next();
+    callback create();
+
+    visible: root.open;
+    background: Theme.canvas;
+
+    VerticalLayout {
+        padding-top: Theme.space-16;
+        padding-right: Theme.space-28;
+        padding-bottom: Theme.space-20;
+        padding-left: Theme.space-16;
+        spacing: Theme.space-16;
+
+        HorizontalLayout {
+            spacing: Theme.space-12;
+
+            Image {
+                width: 48px;
+                height: 48px;
+                source: @image-url("assets/app-icon.png");
+            }
+
+            VerticalLayout {
+                spacing: 0px;
+                vertical-stretch: 1;
+                alignment: center;
+
+                Text {
+                    text: "NEW DEVICE";
+                    color: Theme.text-muted;
+                    font-family: Theme.font-mono;
+                    font-size: Theme.type-mono-label;
+                    letter-spacing: 1px;
+                }
+
+                Text {
+                    text: "Create a simulator";
+                    color: Theme.text;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.type-logo;
+                    font-weight: 700;
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+            }
+
+            close-key := Key {
+                width: 120px;
+                height: 64px;
+                label: "Cancel";
+                hint: "Esc";
+                reduced-motion: false;
+                clicked => { root.close(); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-28;
+            vertical-stretch: 1;
+
+            Rectangle {
+                width: 250px;
+                background: transparent;
+
+                VerticalLayout {
+                    spacing: Theme.space-4;
+
+                    for index in root.steps.length : StepRow {
+                        number: index + 1;
+                        title: root.steps[index].title;
+                        caption: root.steps[index].caption;
+                        state: root.steps[index].state;
+                        clicked => { root.step-chosen(index); }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: root.width - 250px - Theme.space-28 - Theme.space-28 - Theme.space-16;
+                height: root.height - 196px;
+                background: transparent;
+
+                Raised {
+                    width: 100%;
+                    height: 100%;
+                    radius: Theme.radius-card;
+                }
+
+                VerticalLayout {
+                    padding: Theme.space-22;
+                    spacing: Theme.space-16;
+
+                    if root.loading : Rectangle {
+                        vertical-stretch: 1;
+                        background: transparent;
+
+                        Text {
+                            text: "Loading devices and images…";
+                            color: Theme.text-muted;
+                            font-family: Theme.font-ui;
+                            font-size: Theme.type-title;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    if !root.loading && root.load-error != "" : Rectangle {
+                        vertical-stretch: 1;
+                        background: transparent;
+
+                        Text {
+                            text: root.load-error;
+                            color: Theme.destructive;
+                            font-family: Theme.font-ui;
+                            font-size: Theme.type-title;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    if !root.loading && root.load-error == "" && root.step-index == 0 : VerticalLayout {
+                        spacing: Theme.space-16;
+                        alignment: start;
+
+                        Text {
+                            text: "PLATFORM";
+                            color: Theme.text-muted;
+                            font-family: Theme.font-mono;
+                            font-size: Theme.type-mono-label;
+                            letter-spacing: 1px;
+                        }
+
+                        Text {
+                            text: "iOS simulators come from Xcode. Android emulators come from the Android SDK.";
+                            color: Theme.text-muted;
+                            font-family: Theme.font-ui;
+                            font-size: Theme.type-body;
+                            wrap: word-wrap;
+                        }
+
+                        HorizontalLayout {
+                            spacing: Theme.space-12;
+
+                            Pill {
+                                label: "iOS";
+                                selected: root.platform == "ios";
+                                clicked => { root.platform-chosen("ios"); }
+                            }
+
+                            Pill {
+                                label: "Android";
+                                selected: root.platform == "android";
+                                clicked => { root.platform-chosen("android"); }
+                            }
+                        }
+
+                        Text {
+                            text: root.platform == "ios"
+                                ? "Creates a simulator with simctl. No RAM or storage limits to set."
+                                : "Creates an AVD with avdmanager. RAM and storage are editable on Review.";
+                            color: Theme.text-muted;
+                            font-family: Theme.font-ui;
+                            font-size: Theme.type-caption;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    if !root.loading && root.load-error == "" && root.step-index == 1 : VerticalLayout {
+                        spacing: Theme.space-12;
+                        vertical-stretch: 1;
+
+                        Text {
+                            text: "HARDWARE";
+                            color: Theme.text-muted;
+                            font-family: Theme.font-mono;
+                            font-size: Theme.type-mono-label;
+                            letter-spacing: 1px;
+                        }
+
+                        SimScrollView {
+                            vertical-stretch: 1;
+
+                            VerticalLayout {
+                                spacing: Theme.space-8;
+
+                                for option in root.hardware-options : OptionRow {
+                                    title: option.title;
+                                    caption: option.caption;
+                                    badge: option.badge;
+                                    selected: option.selected;
+                                    enabled: option.enabled;
+                                    clicked => { root.hardware-chosen(option.id); }
+                                }
+                            }
+                        }
+                    }
+
+                    if !root.loading && root.load-error == "" && root.step-index == 2 : VerticalLayout {
+                        spacing: Theme.space-12;
+                        vertical-stretch: 1;
+
+                        Text {
+                            text: "SYSTEM IMAGE";
+                            color: Theme.text-muted;
+                            font-family: Theme.font-mono;
+                            font-size: Theme.type-mono-label;
+                            letter-spacing: 1px;
+                        }
+
+                        SimScrollView {
+                            vertical-stretch: 1;
+
+                            VerticalLayout {
+                                spacing: Theme.space-8;
+
+                                for option in root.image-options : OptionRow {
+                                    title: option.title;
+                                    caption: option.caption;
+                                    badge: option.badge;
+                                    selected: option.selected;
+                                    enabled: option.enabled;
+                                    clicked => { root.image-chosen(option.id); }
+                                }
+                            }
+                        }
+
+                        if root.download-needed && !root.downloading : HorizontalLayout {
+                            spacing: Theme.space-12;
+
+                            Key {
+                                width: 220px;
+                                height: 64px;
+                                label: "Download image";
+                                hint: "Stays on this screen";
+                                primary: true;
+                                clicked => { root.download(); }
+                            }
+
+                            Text {
+                                vertical-stretch: 1;
+                                text: "Create stays disabled until this image is installed.";
+                                color: Theme.text-muted;
+                                font-family: Theme.font-ui;
+                                font-size: Theme.type-caption;
+                                vertical-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        if root.downloading : VerticalLayout {
+                            spacing: Theme.space-8;
+
+                            ProgressBar {
+                                progress: root.download-progress;
+                            }
+
+                            HorizontalLayout {
+                                spacing: Theme.space-12;
+
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: root.download-state;
+                                    color: Theme.text-muted;
+                                    font-family: Theme.font-mono;
+                                    font-size: Theme.type-mono-label;
+                                    vertical-alignment: center;
+                                }
+
+                                Key {
+                                    width: 140px;
+                                    height: 64px;
+                                    label: "Stop";
+                                    hint: "Cancels";
+                                    clicked => { root.cancel-download(); }
+                                }
+                            }
+                        }
+
+                        if root.download-error != "" : Text {
+                            text: root.download-error;
+                            color: Theme.destructive;
+                            font-family: Theme.font-ui;
+                            font-size: Theme.type-caption;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    if !root.loading && root.load-error == "" && root.step-index == 3 : SimScrollView {
+                        vertical-stretch: 1;
+
+                        VerticalLayout {
+                            spacing: Theme.space-14;
+                            alignment: start;
+
+                            Text {
+                                text: "REVIEW";
+                                color: Theme.text-muted;
+                                font-family: Theme.font-mono;
+                                font-size: Theme.type-mono-label;
+                                letter-spacing: 1px;
+                            }
+
+                            Text {
+                                text: root.platform == "ios" ? "iOS simulator" : "Android emulator";
+                                color: Theme.text;
+                                font-family: Theme.font-ui;
+                                font-size: Theme.type-title;
+                                font-weight: 700;
+                            }
+
+                            HorizontalLayout {
+                                spacing: Theme.space-12;
+
+                                Text {
+                                    width: 110px;
+                                    text: "Hardware";
+                                    color: Theme.text-muted;
+                                    font-family: Theme.font-ui;
+                                    font-size: Theme.type-body;
+                                }
+
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: root.selected-hardware;
+                                    color: Theme.text;
+                                    font-family: Theme.font-mono;
+                                    font-size: Theme.type-mono-value;
+                                    overflow: elide;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: Theme.space-12;
+
+                                Text {
+                                    width: 110px;
+                                    text: "Image";
+                                    color: Theme.text-muted;
+                                    font-family: Theme.font-ui;
+                                    font-size: Theme.type-body;
+                                }
+
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: root.selected-image;
+                                    color: Theme.text;
+                                    font-family: Theme.font-mono;
+                                    font-size: Theme.type-mono-value;
+                                    overflow: elide;
+                                }
+                            }
+
+                            Rectangle {
+                                height: 1px;
+                                background: Theme.shadow-dark;
+                                opacity: 0.4;
+                            }
+
+                            Text {
+                                text: "NAME";
+                                color: Theme.text-muted;
+                                font-family: Theme.font-mono;
+                                font-size: Theme.type-mono-label;
+                                letter-spacing: 1px;
+                            }
+
+                            Rectangle {
+                                height: 50px;
+                                background: transparent;
+
+                                Inset {
+                                    width: 100%;
+                                    height: 100%;
+                                    radius: Theme.radius-field;
+                                }
+
+                                name-input := TextInput {
+                                    x: 16px;
+                                    y: 0;
+                                    width: parent.width - 32px;
+                                    height: parent.height;
+                                    text <=> root.name;
+                                    color: Theme.text;
+                                    font-family: Theme.font-ui;
+                                    font-size: Theme.type-body;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                    edited => { root.name-edited(root.name); }
+                                    accessible-role: text-input;
+                                    accessible-label: "Device name";
+                                }
+                            }
+
+                            if root.name-error != "" : Text {
+                                text: root.name-error;
+                                color: Theme.destructive;
+                                font-family: Theme.font-ui;
+                                font-size: Theme.type-caption;
+                            }
+
+                            if root.resources-visible : VerticalLayout {
+                                spacing: Theme.space-8;
+
+                                Text {
+                                    text: "RESOURCES";
+                                    color: Theme.text-muted;
+                                    font-family: Theme.font-mono;
+                                    font-size: Theme.type-mono-label;
+                                    letter-spacing: 1px;
+                                }
+
+                                Slider {
+                                    label: "RAM (MiB)";
+                                    value: root.ram-mib;
+                                    minimum: root.ram-min-mib;
+                                    maximum: root.ram-max-mib;
+                                    step: 256;
+                                    changed(value) => { root.ram-changed(value); }
+                                }
+
+                                Slider {
+                                    label: "Storage (GiB)";
+                                    value: root.storage-gib;
+                                    minimum: root.storage-min-gib;
+                                    maximum: root.storage-max-gib;
+                                    step: 1;
+                                    changed(value) => { root.storage-changed(value); }
+                                }
+
+                                Text {
+                                    text: "RAM applies on the next cold boot. Storage changes need a data wipe, so this wizard sets it before first boot.";
+                                    color: Theme.text-muted;
+                                    font-family: Theme.font-ui;
+                                    font-size: Theme.type-caption;
+                                    wrap: word-wrap;
+                                }
+                            }
+
+                            Text {
+                                visible: root.create-reason != "";
+                                text: root.create-reason;
+                                color: Theme.text-muted;
+                                font-family: Theme.font-ui;
+                                font-size: Theme.type-caption;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-12;
+
+            Text {
+                horizontal-stretch: 1;
+                text: root.create-reason;
+                color: Theme.text-muted;
+                font-family: Theme.font-ui;
+                font-size: Theme.type-caption;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            Key {
+                width: 120px;
+                height: 64px;
+                label: "Back";
+                hint: "";
+                enabled: root.step-index > 0;
+                clicked => { root.back(); }
+            }
+
+            if root.step-index < 3 : Key {
+                width: 140px;
+                height: 64px;
+                label: "Next";
+                hint: "Choose";
+                primary: true;
+                clicked => { root.next(); }
+            }
+
+            if root.step-index == 3 : Key {
+                width: 160px;
+                height: 64px;
+                label: "Create";
+                hint: "Adds a device";
+                primary: true;
+                enabled: root.can-create;
+                disabled-reason: root.create-reason;
+                clicked => { root.create(); }
+            }
+        }
+    }
+}

@@ -10,5 +10,6 @@ pub mod motion;
 pub mod palette;
 pub mod shortcuts;
 pub mod sidebar;
+pub mod wizard;
 
 pub use ui::*;

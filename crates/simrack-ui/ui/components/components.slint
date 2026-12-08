@@ -115,7 +115,7 @@ export component Key inherits Rectangle {
     surface := Rectangle {
         y: (touch.pressed && root.enabled && !root.reduced-motion) ? 4px : 0px;
         width: 100%;
-        height: root.height - 6px;
+        height: root.height - 4px;
         border-radius: Theme.radius-key;
         background: root.primary
             ? @linear-gradient(180deg, Theme.accent-top 0%, Theme.accent 100%)
@@ -143,7 +143,7 @@ export component Key inherits Rectangle {
 
         Text {
             x: 16px;
-            y: 48px;
+            y: min(48px, root.height - 24px);
             width: parent.width - 32px;
             text: !root.enabled && root.disabled-reason != "" ? root.disabled-reason : root.hint;
             color: root.primary ? Theme.on-accent-muted : Theme.text-muted;
@@ -427,7 +427,8 @@ export component Slider inherits Rectangle {
     }
 
     function set-from-x(x: length) {
-        let next = root.minimum + (root.maximum - root.minimum) * (x / root.width);
+        let usable = max(1px, root.width - 28px);
+        let next = root.minimum + (root.maximum - root.minimum) * ((x - 14px) / usable);
         root.set-value(next);
     }
 
@@ -528,13 +529,20 @@ export component Slider inherits Rectangle {
 
     touch := TouchArea {
         enabled: root.enabled;
-        y: 20px;
+        y: 18px;
         width: 100%;
-        height: 36px;
+        height: 40px;
         pointer-event(event) => {
-            if (event.button == PointerEventButton.left && event.kind != PointerEventKind.up) {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
                 root.set-from-x(self.mouse-x);
                 fs.focus();
+                return EventResult.accept;
+            }
+            EventResult.reject
+        }
+        moved => {
+            if (self.pressed) {
+                root.set-from-x(self.mouse-x);
             }
         }
     }

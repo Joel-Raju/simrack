@@ -608,10 +608,17 @@ mod tests {
             .expect("numeric pid");
 
         stream.cancel().await.unwrap();
-        tokio::time::sleep(Duration::from_millis(250)).await;
 
-        // Signal 0 only checks whether the process still exists.
-        let alive = unsafe { libc::kill(child_pid, 0) } == 0;
+        // Signal 0 only checks whether the process still exists. Poll because
+        // the kernel may need a moment to reap the child under test load.
+        let mut alive = true;
+        for _ in 0..40 {
+            alive = unsafe { libc::kill(child_pid, 0) } == 0;
+            if !alive {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
         assert!(
             !alive,
             "child {child_pid} should die with the process group"

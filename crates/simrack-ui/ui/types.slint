@@ -31,3 +31,19 @@ export struct SavedSpotRow {
     latitude: string,
     longitude: string,
 }
+
+export struct WizardStepRow {
+    title: string,
+    caption: string,
+    // 0 = upcoming, 1 = current, 2 = completed.
+    state: int,
+}
+
+export struct WizardOptionRow {
+    id: string,
+    title: string,
+    caption: string,
+    badge: string,
+    selected: bool,
+    enabled: bool,
+}

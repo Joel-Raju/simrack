@@ -16,6 +16,7 @@ simrack-ios = { path = "../../crates/simrack-ios" }
 simrack-android = { path = "../../crates/simrack-android" }
 simrack-proc = { path = "../../crates/simrack-proc" }
 simrack-fixtures = { path = "../../crates/simrack-fixtures" }
+simrack-sdk = { path = "../../crates/simrack-sdk" }
 simrack-ui = { path = "../../crates/simrack-ui" }
 arboard = "3"
 image = { version = "0.25", default-features = false, features = ["png"] }

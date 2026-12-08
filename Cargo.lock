@@ -4281,6 +4281,7 @@ dependencies = [
  "simrack-fixtures",
  "simrack-ios",
  "simrack-proc",
+ "simrack-sdk",
  "simrack-ui",
  "slint",
  "tempfile",

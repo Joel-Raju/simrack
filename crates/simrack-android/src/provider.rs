@@ -49,10 +49,7 @@ impl AndroidProvider {
     }
 
     pub fn from_env(runner: Arc<dyn ToolRunner>) -> Self {
-        let avd_home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_default()
-            .join(".android/avd");
+        let avd_home = crate::default_avd_home();
         Self::new(AndroidSdk::discover(), runner, avd_home)
     }
 

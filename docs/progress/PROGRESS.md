@@ -44,7 +44,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M4-08 Media, install, camera config (STRETCH) | done | 720c251 | `cargo test media` 7 + `cargo test install` 3 + `cargo test camera` 2 passed · real iOS `simctl addmedia` · `just verify` exit 0 |
 | M5-01 Catalog of hardware and system images (P0) | done | 61b2307 | `cargo test -p simrack-android -p simrack-ios catalog` 7 passed · `just verify` exit 0 |
 | M5-02 Download manager (P0 ·HUMAN gate) | done | 613333a | `cargo test -p simrack-sdk` 12 passed · real Android image downloaded end to end + another cancelled cleanly with Ctrl+C (human-approved) · `just verify` exit 0 |
-| M5-03 New device wizard (P0) | todo | | |
+| M5-03 New device wizard (P0 ·HUMAN gate) | done | — | `cargo test -p simrack-ui wizard` 6 passed · Android and iOS devices created through the wizard (human-approved) · `just verify` exit 0 |
 | M5-04 Environment check screen and Accessibility check (P0) | todo | | |
 | M5-05 First-run onboarding (P0) | todo | | |
 | M5-06 Android resources in the console (P0) | todo | | |
