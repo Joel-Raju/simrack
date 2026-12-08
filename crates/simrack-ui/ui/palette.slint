@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 import { PaletteRow } from "types.slint";
 import { Inset, Raised } from "components/components.slint";
-import { ScrollView } from "std-widgets.slint";
+import { SimScrollView } from "scrollview.slint";
 
 export component Palette inherits Rectangle {
     in-out property <bool> open: false;
@@ -181,7 +181,7 @@ export component Palette inherits Rectangle {
                     }
                 }
 
-                if root.rows.length > 0 : ScrollView {
+                if root.rows.length > 0 : SimScrollView {
                     vertical-stretch: 1;
 
                     VerticalLayout {

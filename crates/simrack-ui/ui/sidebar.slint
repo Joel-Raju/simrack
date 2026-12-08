@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 import { DeviceRow } from "types.slint";
 import { DeviceCard, Inset, Key, Pill } from "components/components.slint";
-import { ScrollView } from "std-widgets.slint";
+import { SimScrollView } from "scrollview.slint";
 
 component SearchField inherits Rectangle {
     in-out property <string> text: "";
@@ -175,7 +175,7 @@ export component Sidebar inherits Rectangle {
             }
         }
 
-        if root.devices.length > 0 : ScrollView {
+        if root.devices.length > 0 : SimScrollView {
             vertical-stretch: 1;
 
             VerticalLayout {

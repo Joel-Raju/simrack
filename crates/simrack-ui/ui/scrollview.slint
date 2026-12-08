@@ -1,0 +1,94 @@
+import { Theme } from "theme.slint";
+
+// A ScrollView with SimRack's own thin scrollbar instead of the platform one.
+export component SimScrollView inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <ScrollBarPolicy> vertical-scrollbar-policy: ScrollBarPolicy.as-needed;
+    out property <length> visible-width <=> flickable.width;
+    out property <length> visible-height <=> flickable.height;
+    in-out property <length> content-width <=> flickable.content-width;
+    in-out property <length> content-height <=> flickable.content-height;
+    in-out property <length> content-x <=> flickable.content-x;
+    in-out property <length> content-y <=> flickable.content-y;
+    callback scrolled <=> flickable.flicked;
+
+    min-height: 50px;
+    min-width: 50px;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    preferred-height: 100%;
+    preferred-width: 100%;
+    background: transparent;
+
+    property <length> scrollbar-gutter: 12px;
+    property <length> maximum: max(0px, flickable.content-height - flickable.height);
+    property <length> track-length: root.height - 8px;
+    property <length> thumb-length: root.maximum <= 0px
+        ? 0px
+        : max(24px, root.track-length * flickable.height / max(1px, flickable.content-height));
+    property <bool> bar-visible: (root.vertical-scrollbar-policy == ScrollBarPolicy.always-on)
+        || (root.vertical-scrollbar-policy == ScrollBarPolicy.as-needed && root.maximum > 0px);
+
+    flickable := Flickable {
+        width: root.width - root.scrollbar-gutter;
+        height: root.height;
+        interactive: root.enabled;
+        mouse-drag-pan-enabled: true;
+        @children
+    }
+
+    if root.bar-visible : Rectangle {
+        x: root.width - 8px;
+        y: 4px;
+        width: 4px;
+        height: root.track-length;
+        border-radius: 2px;
+        background: Theme.track-fill;
+        opacity: 0.22;
+    }
+
+    if root.bar-visible : Rectangle {
+        x: root.width - 9px;
+        y: 4px + (root.track-length - root.thumb-length) * (root.maximum <= 0px ? 0 : (-flickable.content-y / root.maximum));
+        width: 6px;
+        height: root.thumb-length;
+        border-radius: 3px;
+        background: Theme.accent;
+        opacity: 0.62;
+    }
+
+    if root.bar-visible : TouchArea {
+        x: root.width - 14px;
+        y: 0;
+        width: 14px;
+        height: root.height;
+
+        property <length> start-content-y: 0px;
+        property <length> start-mouse-y: 0px;
+
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                self.start-content-y = flickable.content-y;
+                self.start-mouse-y = self.mouse-y;
+            }
+        }
+
+        moved => {
+            if (self.pressed && root.maximum > 0px) {
+                let travel = root.track-length - root.thumb-length;
+                if (travel > 0px) {
+                    flickable.content-y = max(-root.maximum, min(0px,
+                        self.start-content-y + (self.mouse-y - self.start-mouse-y) * (root.maximum / travel)));
+                }
+            }
+        }
+
+        scroll-event(event) => {
+            if (event.delta-y != 0) {
+                flickable.content-y = max(-root.maximum, min(0px, flickable.content-y + event.delta-y));
+                return accept;
+            }
+            reject
+        }
+    }
+}

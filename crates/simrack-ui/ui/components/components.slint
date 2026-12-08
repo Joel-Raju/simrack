@@ -18,17 +18,6 @@ export component Raised inherits Rectangle {
         drop-shadow-offset-x: 8px;
         drop-shadow-offset-y: 8px;
     }
-
-    Rectangle {
-        width: 100%;
-        height: 100%;
-        border-radius: root.radius;
-        background: Theme.surface;
-        drop-shadow-color: Theme.shadow-light;
-        drop-shadow-blur: 18px;
-        drop-shadow-offset-x: -8px;
-        drop-shadow-offset-y: -8px;
-    }
 }
 
 export component Inset inherits Rectangle {
@@ -120,19 +109,6 @@ export component Key inherits Rectangle {
                 return accept;
             }
             reject
-        }
-    }
-
-    edge := Rectangle {
-        y: (touch.pressed && root.enabled && !root.reduced-motion) ? root.height - 2px : root.height - 6px;
-        width: 100%;
-        height: (touch.pressed && root.enabled && !root.reduced-motion) ? 2px : 6px;
-        border-radius: Theme.radius-key;
-        background: root.primary ? Theme.accent-edge : Theme.key-edge;
-        opacity: root.enabled ? 1 : 0.45;
-        animate y, height {
-            duration: root.reduced-motion ? 0ms : (touch.pressed ? Motion.press : Motion.release);
-            easing: ease-out;
         }
     }
 
@@ -720,6 +696,15 @@ export component DeviceCard inherits Rectangle {
         opacity: root.enabled ? 1 : 0.55;
     }
 
+    Rectangle {
+        visible: root.selected;
+        width: 100%;
+        height: 100%;
+        border-radius: Theme.radius-card;
+        background: Theme.accent;
+        opacity: 0.10;
+    }
+
     Led {
         x: 16px;
         y: 26px;
@@ -778,7 +763,7 @@ export component DeviceCard inherits Rectangle {
     }
 
     Rectangle {
-        visible: fs.has-focus;
+        visible: fs.has-focus && !root.selected;
         x: -3px;
         y: -3px;
         width: parent.width + 6px;

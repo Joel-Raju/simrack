@@ -5,7 +5,7 @@ import { Motion } from "motion.slint";
 import { Sidebar } from "sidebar.slint";
 import { Dialog, Toast } from "components/components.slint";
 import { Palette } from "palette.slint";
-import { ScrollView } from "std-widgets.slint";
+import { SimScrollView } from "scrollview.slint";
 
 export component MainWindow inherits Window {
     title: "SimRack";
@@ -239,7 +239,7 @@ export component MainWindow inherits Window {
             }
         }
 
-        if root.selected-id != "" : ScrollView {
+        if root.selected-id != "" : SimScrollView {
             horizontal-stretch: 1;
             vertical-stretch: 1;
 

@@ -153,7 +153,7 @@ export component AppearanceCard inherits Rectangle {
     callback set-airplane-mode(bool);
     callback set-clean-status-bar(bool);
 
-    height: 158px
+    height: 184px
         + (root.airplane-visible ? 50px : 0px)
         + (root.clean-status-visible ? 50px : 0px);
     background: transparent;
@@ -182,6 +182,7 @@ export component AppearanceCard inherits Rectangle {
             color: Theme.text-muted;
             font-family: Theme.font-ui;
             font-size: Theme.type-body;
+            wrap: word-wrap;
         }
 
         Switch {
