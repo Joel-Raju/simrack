@@ -68,7 +68,7 @@ export component Console inherits Rectangle {
     callback set-camera-mode(string);
 
     background: transparent;
-    height: content.preferred-height;
+    out property <length> scroll-height: content.preferred-height;
 
     content := VerticalLayout {
         spacing: Theme.space-22;

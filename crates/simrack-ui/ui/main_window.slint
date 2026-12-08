@@ -340,12 +340,15 @@ export component MainWindow inherits Window {
             }
         }
 
-        if root.selected-id != "" : SimScrollView {
+        if root.selected-id != "" : scroll := SimScrollView {
             horizontal-stretch: 1;
             vertical-stretch: 1;
+            content-width: scroll.visible-width;
+            content-height: console.scroll-height;
 
-            Console {
-                width: 100%;
+            console := Console {
+                width: scroll.visible-width;
+                height: console.scroll-height;
                 horizontal-stretch: 1;
                 window-width: root.width;
                 keys: root.console-keys;
