@@ -245,6 +245,15 @@ fn location_rejects_a_shutdown_device() {
 }
 
 #[test]
+fn shell_is_unsupported_on_ios() {
+    let output = simrack().args(["shell", "iPhone 17 Pro"]).output().unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("unsupported"), "{stderr}");
+    assert!(stderr.contains("one-shot"), "{stderr}");
+}
+
+#[test]
 fn lifecycle_json_is_machine_readable() {
     let output = stdout(simrack().args(["boot", "Pixel_9a", "--json"]));
     let value: Value = serde_json::from_str(&output).expect("valid JSON");

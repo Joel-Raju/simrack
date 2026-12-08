@@ -249,7 +249,8 @@ fn action_items(device: &Device, ios_rotate: bool) -> Vec<PaletteItem> {
                 | Capability::Restart
                 | Capability::Screenshot
                 | Capability::Record
-                | Capability::Rotate => {
+                | Capability::Rotate
+                | Capability::OpenShell => {
                     if booted {
                         (true, String::new())
                     } else {
@@ -317,6 +318,11 @@ const ACTIONS: &[Action] = &[
         id: "record",
         label: "Record",
         capability: Capability::Record,
+    },
+    Action {
+        id: "shell",
+        label: "Open shell",
+        capability: Capability::OpenShell,
     },
     Action {
         id: "rotate",
@@ -446,12 +452,14 @@ mod tests {
             .iter()
             .any(|row| row.key == "action:shutdown" && !row.enabled));
         assert!(!actions.iter().any(|row| row.key == "action:rotate"));
+        assert!(!actions.iter().any(|row| row.key == "action:shell"));
 
         let booted_ios = device("iPhone 17 Pro", Platform::Ios, DeviceState::Booted);
         let opt_in = action_items(&booted_ios, false);
         assert!(opt_in
             .iter()
             .any(|row| row.key == "action:rotate" && row.enabled && row.title.contains("opt-in")));
+        assert!(!opt_in.iter().any(|row| row.key == "action:shell"));
         let enabled = action_items(&booted_ios, true);
         assert!(enabled
             .iter()
@@ -462,6 +470,9 @@ mod tests {
         assert!(actions
             .iter()
             .any(|row| row.key == "action:rotate" && row.enabled));
+        assert!(actions
+            .iter()
+            .any(|row| row.key == "action:shell" && row.enabled));
         assert!(actions
             .iter()
             .any(|row| row.key == "action:shutdown" && row.enabled));

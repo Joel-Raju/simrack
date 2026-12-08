@@ -12,6 +12,7 @@ pub mod record;
 mod refresh;
 pub mod rotate;
 pub mod screenshot;
+pub mod shell;
 mod store;
 
 pub use disk::DiskUsage;

@@ -100,6 +100,14 @@ pub trait ToolRunner: Send + Sync {
 
     /// Start a process that must outlive the runner (an emulator, for example).
     async fn spawn_detached(&self, command: ToolCommand) -> Result<u32, SimError>;
+
+    /// Replace the current process with `command` for an interactive session.
+    /// Only `RealRunner` implements this; fake runners reject it.
+    fn exec(&self, _command: ToolCommand) -> Result<(), SimError> {
+        Err(SimError::State(
+            "this runner cannot replace the process with an interactive command".to_string(),
+        ))
+    }
 }
 
 /// A streaming child process with line output and a two-stage cancel.
@@ -283,6 +291,29 @@ impl ToolRunner for RealRunner {
             .ok_or_else(|| io_error("child process id missing"))?;
         drop(child);
         Ok(pid)
+    }
+
+    fn exec(&self, tool: ToolCommand) -> Result<(), SimError> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+
+            let mut command = std::process::Command::new(&tool.program);
+            command.args(&tool.args);
+            for (key, value) in &tool.env {
+                command.env(key, value);
+            }
+            // `exec` only returns when it failed to replace the process.
+            let error = command.exec();
+            Err(SimError::Io(error))
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = tool;
+            Err(SimError::State(
+                "interactive exec is only available on Unix".to_string(),
+            ))
+        }
     }
 }
 

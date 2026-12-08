@@ -9,6 +9,7 @@ use crate::error::SimError;
 use crate::location::Location;
 use crate::record::Recording;
 use crate::rotate::Rotation;
+use crate::shell::ShellCommand;
 
 #[async_trait]
 pub trait DeviceProvider: Send + Sync {
@@ -53,6 +54,11 @@ pub trait DeviceProvider: Send + Sync {
 
     async fn clear_location(&self, _id: &DeviceId) -> Result<(), SimError> {
         Err(SimError::Unsupported(crate::domain::Capability::Location))
+    }
+
+    /// The interactive shell command for a booted device. iOS has no shell.
+    async fn shell_command(&self, _id: &DeviceId) -> Result<ShellCommand, SimError> {
+        Err(SimError::Unsupported(crate::domain::Capability::OpenShell))
     }
 
     async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError>;

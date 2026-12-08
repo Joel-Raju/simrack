@@ -60,6 +60,10 @@ brings DeviceHub to the front. `--json` writes
 `{ "ok": true, "id": "...", "latitude": ..., "longitude": ..., "cleared": false }`
 or `cleared: true` for clear.
 
+`simrack shell <device>` replaces the CLI process with the interactive shell
+(`adb -s <serial> shell`). iOS returns `Unsupported` because the simulator
+runtime has no `sh`; use a one-shot `simctl spawn` command instead.
+
 ## `doctor --json`
 
 `simrack doctor --json` writes an array of environment checks:

@@ -9,6 +9,7 @@ use async_trait::async_trait;
 use simrack_core::location::Location;
 use simrack_core::record::Recording;
 use simrack_core::rotate::Rotation;
+use simrack_core::shell::ShellCommand;
 use simrack_core::{
     BootOptions, Capability, CapabilitySet, CreateOptions, Device, DeviceId, DeviceProvider,
     DeviceState, Platform, SimError,
@@ -345,6 +346,9 @@ impl DeviceProvider for AndroidProvider {
         if device.state == DeviceState::Booted && !self.is_headless(&device.name) {
             capabilities.insert(Capability::Rotate);
         }
+        if device.state == DeviceState::Booted {
+            capabilities.insert(Capability::OpenShell);
+        }
         capabilities
     }
 
@@ -568,6 +572,19 @@ impl DeviceProvider for AndroidProvider {
         Err(SimError::State(
             "the Android emulator console cannot clear a simulated location; set another spot instead"
                 .to_string(),
+        ))
+    }
+
+    async fn shell_command(&self, id: &DeviceId) -> Result<ShellCommand, SimError> {
+        ensure_android(id)?;
+        let adb = self.sdk.require_adb()?;
+        let serial = self.find_running(id.value()).await?.ok_or_else(|| {
+            SimError::State("boot the emulator before opening a shell".to_string())
+        })?;
+
+        Ok(ShellCommand::new(
+            adb.to_string_lossy().into_owned(),
+            ["-s", serial.as_str(), "shell"],
         ))
     }
 
@@ -1671,6 +1688,48 @@ mod tests {
         let provider = provider(fake, &temp);
         let error = provider.clear_location(&android_id()).await.unwrap_err();
         assert!(matches!(error, SimError::State(_)), "{error:?}");
+    }
+
+    #[tokio::test]
+    async fn shell_command_uses_adb_serial_shell() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        script_list(
+            &fake,
+            "Pixel_9a\n",
+            "List of devices attached\nemulator-5554\tdevice\n\n",
+        );
+        script_avd_name(&fake, SERIAL, AVD_NAME);
+
+        let provider = provider(fake, &temp);
+        let command = provider.shell_command(&android_id()).await.unwrap();
+        assert_eq!(command.program, ADB);
+        assert_eq!(command.args, vec!["-s", SERIAL, "shell"]);
+    }
+
+    #[tokio::test]
+    async fn shell_command_rejects_a_shutdown_emulator() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        script_list(&fake, "Pixel_9a\n", "List of devices attached\n\n");
+
+        let provider = provider(fake, &temp);
+        let error = provider.shell_command(&android_id()).await.unwrap_err();
+        assert!(matches!(error, SimError::State(_)), "{error:?}");
+    }
+
+    #[tokio::test]
+    async fn shell_capability_follows_boot_state() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        let provider = provider(fake, &temp);
+
+        let mut down = booted_device();
+        down.state = DeviceState::ShutDown;
+        assert!(!provider.capabilities(&down).contains(Capability::OpenShell));
+        assert!(provider
+            .capabilities(&booted_device())
+            .contains(Capability::OpenShell));
     }
 
     #[ignore = "boots and kills a real emulator; run with just it-android"]

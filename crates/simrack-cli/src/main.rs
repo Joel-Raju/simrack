@@ -146,6 +146,12 @@ enum Commands {
         #[command(subcommand)]
         command: LocationCommand,
     },
+
+    /// Open an interactive shell (Android; iOS has no shell).
+    Shell {
+        /// Device id, UDID/AVD name, exact name, or unique prefix.
+        device: String,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -558,6 +564,22 @@ async fn run(cli: Cli) -> Result<(), Failure> {
                     Ok(())
                 }
             }
+        }
+
+        Commands::Shell { device } => {
+            let id = resolve(devices, device)?;
+            let command = providers
+                .for_id(&id)
+                .shell_command(&id)
+                .await
+                .map_err(Failure::from_sim)?;
+
+            let mut tool = ToolCommand::new(command.program);
+            for arg in command.args {
+                tool = tool.arg(arg);
+            }
+            RealRunner.exec(tool).map_err(Failure::from_sim)?;
+            Ok(())
         }
     }
 }

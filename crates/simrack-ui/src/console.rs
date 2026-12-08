@@ -26,6 +26,10 @@ pub fn console_capabilities(platform: Platform, ios_rotate: bool) -> CapabilityS
     if platform == Platform::Android || (platform == Platform::Ios && ios_rotate) {
         capabilities.insert(Capability::Rotate);
     }
+    // The iOS runtime has no interactive shell (ADR 0003).
+    if platform == Platform::Android {
+        capabilities.insert(Capability::OpenShell);
+    }
     capabilities
 }
 
@@ -65,6 +69,13 @@ const ACTIONS: &[Action] = &[
         capability: Capability::Record,
         label: "Record",
         hint: "⌘R",
+        destructive: false,
+    },
+    Action {
+        id: "shell",
+        capability: Capability::OpenShell,
+        label: "Open shell",
+        hint: "",
         destructive: false,
     },
     Action {
@@ -208,7 +219,8 @@ impl ConsoleModel {
                     | Capability::Restart
                     | Capability::Screenshot
                     | Capability::Record
-                    | Capability::Rotate => {
+                    | Capability::Rotate
+                    | Capability::OpenShell => {
                         if booted {
                             (true, String::new())
                         } else {
@@ -279,6 +291,7 @@ fn busy_label(action: &str) -> &'static str {
         "restart" => "Restarting…",
         "rotate" => "Rotating…",
         "location" => "Setting location…",
+        "shell" => "Opening shell…",
         "wipe" => "Wiping…",
         "delete" => "Deleting…",
         _ => "Working…",
@@ -384,6 +397,7 @@ mod tests {
                 "shutdown",
                 "screenshot",
                 "record",
+                "shell",
                 "rotate",
                 "restart",
                 "wipe",
@@ -407,6 +421,10 @@ mod tests {
             .keys()
             .iter()
             .any(|key| key.id == "rotate" && !key.enabled));
+        assert!(android_down
+            .keys()
+            .iter()
+            .any(|key| key.id == "shell" && !key.enabled));
         assert_reasons(&android_down);
         assert_one_primary(&android_down);
     }

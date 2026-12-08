@@ -56,9 +56,15 @@ impl SimError {
                 "Open System Settings > Privacy & Security > Accessibility, enable SimRack, then retry."
                     .to_string(),
             ),
-            Self::Unsupported(capability) => Some(format!(
-                "{capability} is not available on this device or platform."
-            )),
+            Self::Unsupported(capability) => match capability {
+                Capability::OpenShell => Some(
+                    "iOS simulators have no interactive shell; use a one-shot `simctl spawn` command instead."
+                        .to_string(),
+                ),
+                _ => Some(format!(
+                    "{capability} is not available on this device or platform."
+                )),
+            },
             Self::InvalidInput(_) => Some("Check the value and try again.".to_string()),
             Self::State(_) => Some("Boot or stop the device, then retry.".to_string()),
             Self::Parse(_) => Some("Check the device id or value format.".to_string()),

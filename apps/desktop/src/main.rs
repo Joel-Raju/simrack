@@ -18,6 +18,7 @@ use simrack_core::rotate::{
     rotation_from_action, Rotation, ACCESSIBILITY_EXPLAINER, FOCUS_WARNING,
 };
 use simrack_core::screenshot;
+use simrack_core::shell::Terminal;
 use simrack_core::{
     Command, Device, DeviceId, DeviceProvider, DeviceState, Dispatcher, Handle as RefreshHandle,
     Platform, RefreshEngine, SimError, Store,
@@ -412,6 +413,11 @@ fn handle_action(ui: &MainWindow, action: &str, handle: &Handle) {
 
     if let Some(direction) = rotation_from_action(action) {
         request_rotate(ui, device, direction, handle);
+        return;
+    }
+
+    if action == "shell" {
+        open_shell(ui, device, handle);
         return;
     }
 
@@ -1076,6 +1082,100 @@ fn save_saved_spot(ui: &MainWindow, name: &str, latitude: &str, longitude: &str,
     refresh_saved_spots(ui);
     persist_config(handle);
     show_toast(ui, format!("Saved {name}"), "", "");
+}
+
+fn open_shell(ui: &MainWindow, device: Device, handle: &Handle) {
+    if device.state != DeviceState::Booted {
+        show_toast(
+            ui,
+            "Boot the device before opening a shell".to_string(),
+            "",
+            "",
+        );
+        return;
+    }
+
+    let id = device.id.clone();
+    let name = device.name.clone();
+    let terminal = CONFIG.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .and_then(|config| config.terminal.clone())
+    });
+    let provider = PROVIDERS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|providers| providers.for_id(&id).clone())
+    });
+    let Some(provider) = provider else {
+        return;
+    };
+
+    let started = ACTIONS.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let controller = slot.as_mut()?;
+        controller.try_start(&id).then_some(())
+    });
+    if started.is_none() {
+        return;
+    }
+
+    CONSOLE.with(|console| console.borrow_mut().set_busy(Some("shell")));
+    let weak = ui.as_weak();
+    handle.spawn(async move {
+        let result = async {
+            let command = provider.shell_command(&id).await?;
+            let script = Terminal::parse(terminal.as_deref()).script();
+            let output = RealRunner
+                .run(
+                    ToolCommand::new("osascript")
+                        .arg("-e")
+                        .arg(script)
+                        .arg(command.command_line()),
+                )
+                .await?;
+            if !output.success() {
+                return Err(SimError::NonZeroExit {
+                    code: output.status,
+                    stderr: output.stderr_lossy(),
+                });
+            }
+            Ok(())
+        }
+        .await;
+
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                ACTIONS.with(|slot| {
+                    if let Some(controller) = slot.borrow_mut().as_mut() {
+                        controller.finish(&id);
+                    }
+                });
+                CONSOLE.with(|console| console.borrow_mut().set_busy(None));
+
+                match result {
+                    Ok(()) => show_toast(
+                        &ui,
+                        format!("Opened shell for {name}"),
+                        "The terminal is in front.",
+                        "",
+                    ),
+                    Err(error) => {
+                        let details = match &error {
+                            SimError::NonZeroExit { stderr, .. } => stderr.clone(),
+                            _ => error.to_string(),
+                        };
+                        show_toast(
+                            &ui,
+                            error.user_message(),
+                            &error.fix_hint().unwrap_or_default(),
+                            &details,
+                        );
+                    }
+                }
+            }
+        });
+    });
 }
 
 fn execute_rotate(ui: &MainWindow, device: Device, direction: Rotation, handle: &Handle) {
