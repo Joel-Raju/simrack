@@ -49,6 +49,25 @@ export component MainWindow inherits Window {
     in property <bool> clean-status-visible: false;
     in property <bool> appearance-enabled: true;
     in property <bool> media-enabled: true;
+    in property <bool> resources-visible: false;
+    in property <bool> resources-enabled: true;
+    in property <float> resources-ram-mib: 2048;
+    in property <float> resources-ram-min-mib: 512;
+    in property <float> resources-ram-max-mib: 8192;
+    in property <float> resources-storage-gib: 8;
+    in property <float> resources-storage-min-gib: 1;
+    in property <float> resources-storage-max-gib: 64;
+    in property <float> resources-cores: 4;
+    in property <float> resources-cores-min: 1;
+    in property <float> resources-cores-max: 8;
+    in property <float> resources-heap-mib: 256;
+    in property <float> resources-heap-min-mib: 16;
+    in property <float> resources-heap-max-mib: 1024;
+    in property <string> resources-effective-ram: "";
+    in property <string> resources-warning: "";
+    in property <bool> resources-needs-cold-boot: false;
+    callback resources-changed(string, float);
+    callback resources-cold-boot();
     in property <bool> camera-visible: false;
     in property <bool> camera-enabled: false;
     in-out property <string> camera-mode: "emulated";
@@ -351,11 +370,30 @@ export component MainWindow inherits Window {
                 airplane-visible: root.airplane-visible;
                 clean-status-visible: root.clean-status-visible;
                 appearance-enabled: root.appearance-enabled;
+                resources-visible: root.resources-visible;
+                resources-enabled: root.resources-enabled;
+                resources-ram-mib: root.resources-ram-mib;
+                resources-ram-min-mib: root.resources-ram-min-mib;
+                resources-ram-max-mib: root.resources-ram-max-mib;
+                resources-storage-gib: root.resources-storage-gib;
+                resources-storage-min-gib: root.resources-storage-min-gib;
+                resources-storage-max-gib: root.resources-storage-max-gib;
+                resources-cores: root.resources-cores;
+                resources-cores-min: root.resources-cores-min;
+                resources-cores-max: root.resources-cores-max;
+                resources-heap-mib: root.resources-heap-mib;
+                resources-heap-min-mib: root.resources-heap-min-mib;
+                resources-heap-max-mib: root.resources-heap-max-mib;
+                resources-effective-ram: root.resources-effective-ram;
+                resources-warning: root.resources-warning;
+                resources-needs-cold-boot: root.resources-needs-cold-boot;
                 media-enabled: root.media-enabled;
                 camera-visible: root.camera-visible;
                 camera-enabled: root.camera-enabled;
                 camera-mode <=> root.camera-mode;
                 action(id) => { root.console-action(id); }
+                resources-changed(field, value) => { root.resources-changed(field, value); }
+                resources-cold-boot => { root.resources-cold-boot(); }
                 location-set(lat, lon) => { root.location-set(lat, lon); }
                 location-clear() => { root.location-clear(); }
                 location-spot-chosen(name) => { root.location-spot-chosen(name); }

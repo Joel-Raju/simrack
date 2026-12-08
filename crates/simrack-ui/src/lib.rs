@@ -9,6 +9,7 @@ pub mod console;
 pub mod env;
 pub mod motion;
 pub mod palette;
+pub mod resources;
 pub mod shortcuts;
 pub mod sidebar;
 pub mod wizard;

@@ -3,16 +3,18 @@
 mod catalog;
 mod config_ini;
 mod provider;
+mod resources;
 
 pub use catalog::{
     abi_for_arch, display_name, host_abi, parse_hardware_profiles, parse_system_images,
     AndroidCatalog, HardwareProfile, SystemImage,
 };
 pub use config_ini::{
-    CameraMode, CameraPosition, ConfigChange, ConfigIni, HostResources, MIN_DISK_BYTES,
-    MIN_RAM_BYTES,
+    CameraMode, CameraPosition, ConfigChange, ConfigIni, HostResources, MAX_CORES, MAX_HEAP_BYTES,
+    MIN_DISK_BYTES, MIN_HEAP_BYTES, MIN_RAM_BYTES,
 };
 pub use provider::AndroidProvider;
+pub use resources::{device_resources, limits, parse_meminfo_total};
 
 /// The default AVD directory (`$HOME/.android/avd`).
 pub fn default_avd_home() -> PathBuf {

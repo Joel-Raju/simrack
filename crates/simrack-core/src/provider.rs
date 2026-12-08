@@ -9,6 +9,7 @@ use crate::domain::{BootOptions, CapabilitySet, CreateOptions, Device, DeviceId,
 use crate::error::SimError;
 use crate::location::Location;
 use crate::record::Recording;
+use crate::resources::{DeviceResources, ResourceEdit, ResourceHost};
 use crate::rotate::Rotation;
 use crate::shell::ShellCommand;
 
@@ -105,6 +106,29 @@ pub trait DeviceProvider: Send + Sync {
     async fn set_camera_mode(&self, _id: &DeviceId, _mode: &str) -> Result<(), SimError> {
         Err(SimError::Unsupported(
             crate::domain::Capability::CameraConfig,
+        ))
+    }
+
+    /// Android resources for the console card. Platforms without editable
+    /// resources return `None`.
+    async fn resources(
+        &self,
+        _id: &DeviceId,
+        _host: ResourceHost,
+    ) -> Result<Option<DeviceResources>, SimError> {
+        Ok(None)
+    }
+
+    /// Apply a partial resource edit. The returned value carries the
+    /// needs-cold-boot / needs-wipe flags for the console.
+    async fn set_resources(
+        &self,
+        _id: &DeviceId,
+        _edit: ResourceEdit,
+        _host: ResourceHost,
+    ) -> Result<Option<DeviceResources>, SimError> {
+        Err(SimError::Unsupported(
+            crate::domain::Capability::ResourceEdit,
         ))
     }
 

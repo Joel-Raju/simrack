@@ -29,8 +29,8 @@ use simrack_core::rotate::{
 use simrack_core::screenshot;
 use simrack_core::shell::Terminal;
 use simrack_core::{
-    Command, CreateOptions, Device, DeviceId, DeviceProvider, DeviceState, Dispatcher,
-    Handle as RefreshHandle, Platform, RefreshEngine, SimError, Store,
+    BootOptions, Command, CreateOptions, Device, DeviceId, DeviceProvider, DeviceState, Dispatcher,
+    Handle as RefreshHandle, Platform, RefreshEngine, ResourceEdit, ResourceHost, SimError, Store,
 };
 use simrack_proc::{RealRunner, ToolCommand, ToolRunner};
 use simrack_sdk::{
@@ -39,6 +39,7 @@ use simrack_sdk::{
 use simrack_ui::console::{console_capabilities, ConsoleModel};
 use simrack_ui::env::EnvModel;
 use simrack_ui::palette::PaletteModel;
+use simrack_ui::resources::ResourceModel;
 use simrack_ui::sidebar::{SidebarFilter, SidebarModel};
 use simrack_ui::wizard::{
     CreateRequest, ImageOption, ProfileOption, WizardCatalog, WizardLimits, WizardModel,
@@ -76,12 +77,19 @@ thread_local! {
     static ENV: RefCell<Option<EnvModel>> = const { RefCell::new(None) };
     static FIRST_DEVICE_HINT: Cell<bool> = const { Cell::new(false) };
     static STORE_READY: Cell<bool> = const { Cell::new(false) };
+    static RESOURCES: RefCell<Option<ResourceModel>> = const { RefCell::new(None) };
+    static RESOURCE_HOST: RefCell<Option<ResourceHost>> = const { RefCell::new(None) };
 }
 
 enum DialogIntent {
     EnableIosRotate(Device, Rotation),
     OpenAccessibility,
     AcceptWizardLicense,
+    ResizeStorage {
+        id: DeviceId,
+        bytes: u64,
+        host: ResourceHost,
+    },
 }
 
 #[cfg(target_os = "macos")]
@@ -206,6 +214,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let handle = runtime.handle().clone();
 
     let ui = MainWindow::new()?;
+    RESOURCES.with(|slot| {
+        *slot.borrow_mut() = Some(ResourceModel::new());
+    });
     set_macos_dock_icon();
     ui.set_dark(dark);
     ui.set_reduced_motion(reduce_motion);
@@ -553,6 +564,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
 
     let weak = ui.as_weak();
+    let resource_handle = handle.clone();
+    ui.on_resources_changed(move |field, value| {
+        if let Some(ui) = weak.upgrade() {
+            change_resource(&ui, field.as_str(), value, &resource_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let cold_boot_handle = handle.clone();
+    ui.on_resources_cold_boot(move || {
+        if let Some(ui) = weak.upgrade() {
+            cold_boot_with_changes(&ui, &cold_boot_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
     let action_handle = handle.clone();
     ui.on_dialog_confirmed(move || {
         let intent = DIALOG_INTENT.with(|slot| slot.borrow_mut().take());
@@ -579,6 +606,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 DialogIntent::AcceptWizardLicense => {
                     if let Some(ui) = weak.upgrade() {
                         start_wizard_download(&ui, LicenseChoice::Accept, &action_handle);
+                    }
+                }
+                DialogIntent::ResizeStorage { id, bytes, host } => {
+                    if let Some(ui) = weak.upgrade() {
+                        apply_resource_edit(
+                            &ui,
+                            &id,
+                            ResourceEdit {
+                                storage_bytes: Some(bytes),
+                                ..ResourceEdit::default()
+                            },
+                            host,
+                            &action_handle,
+                        );
                     }
                 }
             }
@@ -1647,9 +1688,13 @@ fn execute_clean_status_bar(ui: &MainWindow, enabled: bool, handle: &Handle) {
 }
 
 fn load_runtime_controls_for_selection(ui: &MainWindow, handle: &Handle) {
-    let id = SIDEBAR.with(|model| model.borrow().selected_device().map(|device| device.id));
-    if let Some(id) = id {
-        load_runtime_controls(ui, &id, handle);
+    let device = SIDEBAR.with(|model| model.borrow().selected_device());
+    match device {
+        Some(device) => {
+            load_runtime_controls(ui, &device.id, handle);
+            load_resources(ui, &device, handle);
+        }
+        None => clear_resources(ui),
     }
 }
 
@@ -1697,6 +1742,294 @@ fn apply_runtime_controls(ui: &MainWindow, controls: &RuntimeControls) {
     if let Some(clean) = controls.clean_status_bar {
         ui.set_clean_status_bar(clean);
     }
+}
+
+fn resource_host(host: HostResources) -> ResourceHost {
+    ResourceHost {
+        ram_bytes: host.ram_bytes,
+        free_disk_bytes: host.free_disk_bytes,
+        cpu_cores: host.cpu_cores,
+    }
+}
+
+fn load_resources(ui: &MainWindow, device: &Device, handle: &Handle) {
+    if device.platform != Platform::Android {
+        clear_resources(ui);
+        return;
+    }
+
+    let provider = PROVIDERS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|providers| providers.for_id(&device.id).clone())
+    });
+    let Some(provider) = provider else {
+        clear_resources(ui);
+        return;
+    };
+
+    let id = device.id.clone();
+    let weak = ui.as_weak();
+    handle.spawn(async move {
+        let host = resource_host(detect_host(Arc::new(RealRunner)).await);
+        let resources = provider.resources(&id, host).await.ok().flatten();
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let still_selected = SIDEBAR.with(|model| {
+                model
+                    .borrow()
+                    .selected_device()
+                    .is_some_and(|device| device.id == id)
+            });
+            if !still_selected {
+                return;
+            }
+            RESOURCE_HOST.with(|slot| {
+                *slot.borrow_mut() = Some(host);
+            });
+            RESOURCES.with(|slot| {
+                if let Some(model) = slot.borrow_mut().as_mut() {
+                    model.update(resources);
+                }
+            });
+            apply_resources(&ui);
+        });
+    });
+}
+
+fn clear_resources(ui: &MainWindow) {
+    RESOURCE_HOST.with(|slot| {
+        *slot.borrow_mut() = None;
+    });
+    RESOURCES.with(|slot| {
+        if let Some(model) = slot.borrow_mut().as_mut() {
+            model.clear();
+        }
+    });
+    apply_resources(ui);
+}
+
+fn apply_resources(ui: &MainWindow) {
+    RESOURCES.with(|slot| {
+        let model = slot.borrow();
+        let Some(model) = model.as_ref() else {
+            ui.set_resources_visible(false);
+            ui.set_resources_warning("".into());
+            ui.set_resources_effective_ram("".into());
+            ui.set_resources_needs_cold_boot(false);
+            return;
+        };
+
+        ui.set_resources_visible(model.visible());
+        ui.set_resources_ram_mib(model.ram_mib());
+        ui.set_resources_ram_min_mib(model.ram_min_mib());
+        ui.set_resources_ram_max_mib(model.ram_max_mib());
+        ui.set_resources_storage_gib(model.storage_gib());
+        ui.set_resources_storage_min_gib(model.storage_min_gib());
+        ui.set_resources_storage_max_gib(model.storage_max_gib());
+        ui.set_resources_cores(model.cores());
+        ui.set_resources_cores_min(model.cores_min());
+        ui.set_resources_cores_max(model.cores_max());
+        ui.set_resources_heap_mib(model.heap_mib());
+        ui.set_resources_heap_min_mib(model.heap_min_mib());
+        ui.set_resources_heap_max_mib(model.heap_max_mib());
+        ui.set_resources_effective_ram(model.effective_ram_label().into());
+        ui.set_resources_warning(model.warning().into());
+        ui.set_resources_needs_cold_boot(model.needs_cold_boot());
+    });
+}
+
+fn change_resource(ui: &MainWindow, field: &str, value: f32, handle: &Handle) {
+    let Some(device) = SIDEBAR.with(|model| model.borrow().selected_device()) else {
+        return;
+    };
+    if device.platform != Platform::Android {
+        return;
+    }
+    let Some(host) = RESOURCE_HOST.with(|slot| *slot.borrow()) else {
+        return;
+    };
+
+    let value = value.max(0.0);
+    match field {
+        "ram" => apply_resource_edit(
+            ui,
+            &device.id,
+            ResourceEdit {
+                ram_bytes: Some((value.round() as u64).saturating_mul(WIZARD_MIB)),
+                ..ResourceEdit::default()
+            },
+            host,
+            handle,
+        ),
+        "cores" => apply_resource_edit(
+            ui,
+            &device.id,
+            ResourceEdit {
+                cores: Some(value.round() as u32),
+                ..ResourceEdit::default()
+            },
+            host,
+            handle,
+        ),
+        "heap" => apply_resource_edit(
+            ui,
+            &device.id,
+            ResourceEdit {
+                heap_bytes: Some((value.round() as u64).saturating_mul(WIZARD_MIB)),
+                ..ResourceEdit::default()
+            },
+            host,
+            handle,
+        ),
+        "storage" => {
+            let bytes = (value.round() as u64).saturating_mul(WIZARD_GIB);
+            apply_resources(ui);
+            DIALOG_INTENT.with(|slot| {
+                *slot.borrow_mut() = Some(DialogIntent::ResizeStorage {
+                    id: device.id,
+                    bytes,
+                    host,
+                });
+            });
+            ui.set_dialog_title("Resize data partition?".into());
+            ui.set_dialog_message(
+                format!(
+                    "Changing storage to {} GiB requires Wipe data and erases all app data on {}.",
+                    bytes / WIZARD_GIB,
+                    device.name
+                )
+                .into(),
+            );
+            ui.set_dialog_confirm_label("Resize".into());
+            ui.set_dialog_destructive(true);
+            ui.set_dialog_open(true);
+        }
+        _ => {}
+    }
+}
+
+fn apply_resource_edit(
+    ui: &MainWindow,
+    id: &DeviceId,
+    edit: ResourceEdit,
+    host: ResourceHost,
+    handle: &Handle,
+) {
+    if edit.is_empty() {
+        return;
+    }
+    let provider = PROVIDERS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|providers| providers.for_id(id).clone())
+    });
+    let Some(provider) = provider else {
+        return;
+    };
+
+    let id = id.clone();
+    let weak = ui.as_weak();
+    handle.spawn(async move {
+        let result = provider.set_resources(&id, edit, host).await;
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            let still_selected = SIDEBAR.with(|model| {
+                model
+                    .borrow()
+                    .selected_device()
+                    .is_some_and(|device| device.id == id)
+            });
+            if !still_selected {
+                return;
+            }
+            match result {
+                Ok(Some(resources)) => {
+                    RESOURCES.with(|slot| {
+                        if let Some(model) = slot.borrow_mut().as_mut() {
+                            model.update(Some(resources));
+                        }
+                    });
+                    apply_resources(&ui);
+                }
+                Ok(None) => clear_resources(&ui),
+                Err(error) => {
+                    apply_resources(&ui);
+                    show_toast(
+                        &ui,
+                        error.user_message(),
+                        &error.fix_hint().unwrap_or_default(),
+                        "",
+                    );
+                }
+            }
+        });
+    });
+}
+
+fn cold_boot_with_changes(ui: &MainWindow, handle: &Handle) {
+    let Some(device) = SIDEBAR.with(|model| model.borrow().selected_device()) else {
+        return;
+    };
+    if device.platform != Platform::Android {
+        return;
+    }
+    let provider = PROVIDERS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|providers| providers.for_id(&device.id).clone())
+    });
+    let Some(provider) = provider else {
+        return;
+    };
+
+    show_toast(
+        ui,
+        "Cold booting with the new resources…".to_string(),
+        "This can take a moment.",
+        "",
+    );
+    let id = device.id.clone();
+    let weak = ui.as_weak();
+    let reload_handle = handle.clone();
+    handle.spawn(async move {
+        let result = provider
+            .restart(
+                &id,
+                BootOptions {
+                    cold: true,
+                    headless: false,
+                },
+            )
+            .await;
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            match result {
+                Ok(()) => {
+                    REFRESH.with(|slot| {
+                        if let Some(refresh) = slot.borrow().as_ref() {
+                            refresh.request_refresh();
+                        }
+                    });
+                    load_runtime_controls_for_selection(&ui, &reload_handle);
+                }
+                Err(error) => {
+                    show_toast(
+                        &ui,
+                        error.user_message(),
+                        &error.fix_hint().unwrap_or_default(),
+                        "",
+                    );
+                }
+            }
+        });
+    });
 }
 
 fn execute_choose_file(ui: &MainWindow, handle: &Handle) {

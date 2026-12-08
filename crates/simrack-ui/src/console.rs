@@ -35,6 +35,7 @@ pub fn console_capabilities(platform: Platform, ios_rotate: bool) -> CapabilityS
         capabilities.insert(Capability::OpenShell);
         capabilities.insert(Capability::AirplaneMode);
         capabilities.insert(Capability::CameraConfig);
+        capabilities.insert(Capability::ResourceEdit);
     }
     // Push notifications and clean status bars are iOS-only.
     if platform == Platform::Ios {
@@ -469,6 +470,15 @@ mod tests {
         assert!(android.contains(Capability::OpenUrl));
         assert!(!android.contains(Capability::Push));
         assert!(android.contains(Capability::OpenShell));
+    }
+
+    #[test]
+    fn console_capabilities_gate_android_resources() {
+        let ios = console_capabilities(Platform::Ios, false);
+        assert!(!ios.contains(Capability::ResourceEdit));
+
+        let android = console_capabilities(Platform::Android, false);
+        assert!(android.contains(Capability::ResourceEdit));
     }
 
     #[test]

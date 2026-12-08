@@ -13,7 +13,7 @@ use simrack_core::rotate::Rotation;
 use simrack_core::shell::ShellCommand;
 use simrack_core::{
     BootOptions, Capability, CapabilitySet, CreateOptions, Device, DeviceId, DeviceProvider,
-    DeviceState, Platform, SimError,
+    DeviceResources, DeviceState, Platform, ResourceEdit, ResourceHost, SimError,
 };
 use simrack_proc::{ToolCommand, ToolOutput, ToolRunner};
 use tokio::time::sleep;
@@ -100,6 +100,18 @@ impl AndroidProvider {
             }
         }
         Ok(None)
+    }
+
+    async fn read_meminfo(&self, serial: &str) -> Option<u64> {
+        let adb = self.sdk.require_adb().ok()?;
+        let output = self
+            .run(adb, &["-s", serial, "shell", "cat", "/proc/meminfo"])
+            .await
+            .ok()?;
+        if !output.success() {
+            return None;
+        }
+        crate::resources::parse_meminfo_total(&output.stdout_lossy())
     }
 
     async fn wait_for_exit(&self, pid: u32) -> Result<(), SimError> {
@@ -860,6 +872,56 @@ impl DeviceProvider for AndroidProvider {
         Ok(())
     }
 
+    async fn resources(
+        &self,
+        id: &DeviceId,
+        host: ResourceHost,
+    ) -> Result<Option<DeviceResources>, SimError> {
+        ensure_android(id)?;
+        let path = self.avd_home.join(format!("{}.avd/config.ini", id.value()));
+        let config = if path.is_file() {
+            ConfigIni::load(&path)?
+        } else {
+            ConfigIni::default()
+        };
+
+        let effective = match self.find_running(id.value()).await {
+            Ok(Some(serial)) => self.read_meminfo(&serial).await,
+            _ => None,
+        };
+        Ok(Some(crate::resources::device_resources(
+            &config, host, effective, false, false,
+        )))
+    }
+
+    async fn set_resources(
+        &self,
+        id: &DeviceId,
+        edit: ResourceEdit,
+        host: ResourceHost,
+    ) -> Result<Option<DeviceResources>, SimError> {
+        ensure_android(id)?;
+        let path = self.avd_home.join(format!("{}.avd/config.ini", id.value()));
+        let mut config = if path.is_file() {
+            ConfigIni::load(&path)?
+        } else {
+            ConfigIni::default()
+        };
+
+        let change = crate::resources::apply(&mut config, edit, host)?;
+        if change.needs_cold_boot || change.needs_wipe {
+            config.write_atomic(&path)?;
+        }
+
+        let mut resources = self
+            .resources(id, host)
+            .await?
+            .ok_or_else(|| SimError::State("resources are unavailable".to_string()))?;
+        resources.needs_cold_boot = change.needs_cold_boot;
+        resources.needs_wipe = change.needs_wipe;
+        Ok(Some(resources))
+    }
+
     async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError> {
         ensure_avd_name(&options.name)?;
         if options.device_type.trim().is_empty() {
@@ -1543,6 +1605,83 @@ mod tests {
                 ]
             ))
         );
+    }
+
+    #[tokio::test]
+    async fn resources_read_and_write_the_avd_config() {
+        const MIB: u64 = 1024 * 1024;
+        const GIB: u64 = 1024 * MIB;
+
+        let temp = TempDir::new().unwrap();
+        write_config(
+            &temp,
+            AVD_NAME,
+            "system-images/android-36/google_apis/arm64-v8a/",
+        );
+        let path = temp.path().join(format!("{AVD_NAME}.avd/config.ini"));
+        std::fs::write(
+            &path,
+            "hw.ramSize=2048\n\
+             disk.dataPartition.size=6G\n\
+             hw.cpu.ncore=4\n\
+             vm.heapSize=256\n",
+        )
+        .unwrap();
+
+        let fake = FakeRunner::new();
+        fake.script(
+            ToolCommand::new(ADB).arg("devices"),
+            FakeResponse::ok("List of devices attached\n"),
+        );
+        let provider = provider(fake, &temp);
+        let id = DeviceId::android(AVD_NAME).unwrap();
+        let host = ResourceHost {
+            ram_bytes: 16 * GIB,
+            free_disk_bytes: 100 * GIB,
+            cpu_cores: 8,
+        };
+
+        let current = provider.resources(&id, host).await.unwrap().unwrap();
+        assert_eq!(current.ram_bytes, 2048 * MIB);
+        assert_eq!(current.storage_bytes, 6 * GIB);
+        assert_eq!(current.cores, 4);
+        assert_eq!(current.heap_bytes, 256 * MIB);
+        assert_eq!(current.effective_ram_bytes, None);
+
+        let updated = provider
+            .set_resources(
+                &id,
+                ResourceEdit {
+                    ram_bytes: Some(4096 * MIB),
+                    ..ResourceEdit::default()
+                },
+                host,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(updated.needs_cold_boot);
+        assert!(!updated.needs_wipe);
+
+        let config = ConfigIni::load(&path).unwrap();
+        assert_eq!(config.ram_bytes(), Some(4096 * MIB));
+        assert_eq!(config.disk_bytes(), Some(6 * GIB));
+
+        let resized = provider
+            .set_resources(
+                &id,
+                ResourceEdit {
+                    storage_bytes: Some(10 * GIB),
+                    ..ResourceEdit::default()
+                },
+                host,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!resized.needs_cold_boot);
+        assert!(resized.needs_wipe);
+        assert_eq!(ConfigIni::load(&path).unwrap().disk_bytes(), Some(10 * GIB));
     }
 
     #[tokio::test]

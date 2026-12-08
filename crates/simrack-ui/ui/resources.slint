@@ -1,0 +1,141 @@
+import { Theme } from "theme.slint";
+import { Key, Pill, Raised, Slider } from "components/components.slint";
+
+export component ResourcesCard inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <float> ram-mib: 2048;
+    in property <float> ram-min-mib: 512;
+    in property <float> ram-max-mib: 8192;
+    in property <float> storage-gib: 8;
+    in property <float> storage-min-gib: 1;
+    in property <float> storage-max-gib: 64;
+    in property <float> cores: 4;
+    in property <float> cores-min: 1;
+    in property <float> cores-max: 8;
+    in property <float> heap-mib: 256;
+    in property <float> heap-min-mib: 16;
+    in property <float> heap-max-mib: 1024;
+    in property <string> effective-ram: "";
+    in property <string> warning: "";
+    in property <bool> needs-cold-boot: false;
+
+    callback changed(string, float);
+    callback cold-boot();
+
+    property <bool> advanced-open: false;
+    property <bool> has-extra: root.effective-ram != "" || root.warning != "" || root.needs-cold-boot;
+    height: root.advanced-open
+        ? (root.has-extra ? 560px : 420px)
+        : (root.has-extra ? 430px : 300px);
+    background: transparent;
+
+    Raised {
+        width: 100%;
+        height: 100%;
+        radius: Theme.radius-card;
+        opacity: root.enabled ? 1 : 0.6;
+    }
+
+    VerticalLayout {
+        padding: Theme.space-20;
+        spacing: Theme.space-8;
+        alignment: start;
+
+        Text {
+            text: "Resources";
+            color: Theme.text;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-title;
+            font-weight: 700;
+        }
+
+        Text {
+            text: "RAM and cores apply on the next cold boot. Storage changes need Wipe data, which erases app data.";
+            color: Theme.text-muted;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-caption;
+            wrap: word-wrap;
+        }
+
+        Slider {
+            label: "RAM (MiB)";
+            value: root.ram-mib;
+            minimum: root.ram-min-mib;
+            maximum: root.ram-max-mib;
+            step: 128;
+            enabled: root.enabled;
+            changed(value) => { root.changed("ram", value); }
+        }
+
+        Slider {
+            label: "Storage (GiB)";
+            value: root.storage-gib;
+            minimum: root.storage-min-gib;
+            maximum: root.storage-max-gib;
+            step: 1;
+            enabled: root.enabled;
+            changed(value) => { root.changed("storage", value); }
+        }
+
+        Pill {
+            label: root.advanced-open ? "Hide advanced" : "Advanced";
+            selected: root.advanced-open;
+            enabled: root.enabled;
+            clicked => { root.advanced-open = !root.advanced-open; }
+        }
+
+        if root.advanced-open : VerticalLayout {
+            spacing: Theme.space-4;
+            alignment: start;
+
+            Slider {
+                label: "CPU cores";
+                value: root.cores;
+                minimum: root.cores-min;
+                maximum: root.cores-max;
+                step: 1;
+                enabled: root.enabled;
+                changed(value) => { root.changed("cores", value); }
+            }
+
+            Slider {
+                label: "VM heap (MiB)";
+                value: root.heap-mib;
+                minimum: root.heap-min-mib;
+                maximum: root.heap-max-mib;
+                step: 16;
+                enabled: root.enabled;
+                changed(value) => { root.changed("heap", value); }
+            }
+        }
+
+        Text {
+            visible: root.effective-ram != "";
+            text: root.effective-ram;
+            color: Theme.text-muted;
+            font-family: Theme.font-mono;
+            font-size: Theme.type-mono-label;
+            wrap: word-wrap;
+        }
+
+        Text {
+            visible: root.warning != "";
+            text: root.warning;
+            color: Theme.status-warn;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-caption;
+            wrap: word-wrap;
+        }
+
+        Key {
+            visible: root.needs-cold-boot;
+            width: 250px;
+            height: 64px;
+            label: "Cold boot with changes";
+            hint: "Restarts without a snapshot";
+            enabled: root.enabled;
+            primary: true;
+            clicked => { root.cold-boot(); }
+        }
+    }
+}

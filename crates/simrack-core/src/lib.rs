@@ -13,6 +13,7 @@ pub mod openurl;
 mod provider;
 pub mod record;
 mod refresh;
+pub mod resources;
 pub mod rotate;
 pub mod screenshot;
 pub mod shell;
@@ -26,4 +27,5 @@ pub use domain::{
 pub use error::SimError;
 pub use provider::DeviceProvider;
 pub use refresh::{Handle, RefreshConfig, RefreshEngine};
+pub use resources::{DeviceResources, ResourceEdit, ResourceHost, ResourceLimits};
 pub use store::{Diff, Store};

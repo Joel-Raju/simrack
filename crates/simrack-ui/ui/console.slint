@@ -2,6 +2,7 @@ import { Theme } from "theme.slint";
 import { ConsoleKey, SavedSpotRow } from "types.slint";
 import { DisplayPanel, Key } from "components/components.slint";
 import { LocationCard } from "location.slint";
+import { ResourcesCard } from "resources.slint";
 import { OpenUrlCard, PushCard, AppearanceCard } from "runtime.slint";
 import { MediaCard, CameraCard } from "media.slint";
 
@@ -30,6 +31,25 @@ export component Console inherits Rectangle {
     in property <bool> clean-status-visible: false;
     in property <bool> appearance-enabled: true;
     in property <bool> media-enabled: true;
+    in property <bool> resources-visible: false;
+    in property <bool> resources-enabled: true;
+    in property <float> resources-ram-mib: 2048;
+    in property <float> resources-ram-min-mib: 512;
+    in property <float> resources-ram-max-mib: 8192;
+    in property <float> resources-storage-gib: 8;
+    in property <float> resources-storage-min-gib: 1;
+    in property <float> resources-storage-max-gib: 64;
+    in property <float> resources-cores: 4;
+    in property <float> resources-cores-min: 1;
+    in property <float> resources-cores-max: 8;
+    in property <float> resources-heap-mib: 256;
+    in property <float> resources-heap-min-mib: 16;
+    in property <float> resources-heap-max-mib: 1024;
+    in property <string> resources-effective-ram: "";
+    in property <string> resources-warning: "";
+    in property <bool> resources-needs-cold-boot: false;
+    callback resources-changed(string, float);
+    callback resources-cold-boot();
     in property <bool> camera-visible: false;
     in property <bool> camera-enabled: false;
     in-out property <string> camera-mode: "emulated";
@@ -73,6 +93,27 @@ export component Console inherits Rectangle {
                 destructive: root.keys[index].destructive;
                 clicked => { root.action(root.keys[index].id); }
             }
+        }
+
+        if root.resources-visible : ResourcesCard {
+            enabled: root.resources-enabled;
+            ram-mib: root.resources-ram-mib;
+            ram-min-mib: root.resources-ram-min-mib;
+            ram-max-mib: root.resources-ram-max-mib;
+            storage-gib: root.resources-storage-gib;
+            storage-min-gib: root.resources-storage-min-gib;
+            storage-max-gib: root.resources-storage-max-gib;
+            cores: root.resources-cores;
+            cores-min: root.resources-cores-min;
+            cores-max: root.resources-cores-max;
+            heap-mib: root.resources-heap-mib;
+            heap-min-mib: root.resources-heap-min-mib;
+            heap-max-mib: root.resources-heap-max-mib;
+            effective-ram: root.resources-effective-ram;
+            warning: root.resources-warning;
+            needs-cold-boot: root.resources-needs-cold-boot;
+            changed(field, value) => { root.resources-changed(field, value); }
+            cold-boot => { root.resources-cold-boot(); }
         }
 
         if root.window-width < 1080px : VerticalLayout {
@@ -133,6 +174,7 @@ export component Console inherits Rectangle {
                 set-clean-status-bar(value) => { root.set-clean-status-bar(value); }
             }
         }
+
 
         MediaCard {
             enabled: root.media-enabled;
