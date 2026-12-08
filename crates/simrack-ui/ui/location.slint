@@ -1,6 +1,7 @@
 import { Theme } from "theme.slint";
 import { SavedSpotRow } from "types.slint";
 import { Inset, Pill, Raised } from "components/components.slint";
+import { SimScrollView } from "scrollview.slint";
 
 export component InsetInput inherits Rectangle {
     in property <string> label: "Latitude";
@@ -63,7 +64,7 @@ export component LocationCard inherits Rectangle {
     callback spot-removed(string);
     callback spot-saved(string, string, string);
 
-    height: 330px + root.spots.length * 54px;
+    height: 500px;
     background: transparent;
 
     Raised {
@@ -135,53 +136,61 @@ export component LocationCard inherits Rectangle {
             letter-spacing: 1px;
         }
 
-        if root.spots.length == 0 : Text {
-            text: "No saved spots yet.";
-            color: Theme.text-muted;
-            font-family: Theme.font-ui;
-            font-size: Theme.type-caption;
-        }
+        SimScrollView {
+            min-height: 140px;
 
-        for spot in root.spots : Rectangle {
-            height: 46px;
-            background: transparent;
-
-            HorizontalLayout {
+            VerticalLayout {
                 spacing: Theme.space-8;
 
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 0px;
-                    alignment: center;
-
-                    Text {
-                        text: spot.name;
-                        color: Theme.text;
-                        font-family: Theme.font-ui;
-                        font-size: Theme.type-body;
-                        vertical-alignment: center;
-                        overflow: elide;
-                    }
-
-                    Text {
-                        text: spot.latitude + ", " + spot.longitude;
-                        color: Theme.text-muted;
-                        font-family: Theme.font-mono;
-                        font-size: Theme.type-caption;
-                        vertical-alignment: center;
-                    }
+                if root.spots.length == 0 : Text {
+                    text: "No saved spots yet.";
+                    color: Theme.text-muted;
+                    font-family: Theme.font-ui;
+                    font-size: Theme.type-caption;
                 }
 
-                Pill {
-                    label: "Use";
-                    enabled: root.enabled;
-                    clicked => { root.spot-chosen(spot.name); }
-                }
+                for spot in root.spots : Rectangle {
+                    height: 46px;
+                    background: transparent;
 
-                Pill {
-                    label: "Remove";
-                    enabled: root.enabled;
-                    clicked => { root.spot-removed(spot.name); }
+                    HorizontalLayout {
+                        spacing: Theme.space-8;
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 0px;
+                            alignment: center;
+
+                            Text {
+                                text: spot.name;
+                                color: Theme.text;
+                                font-family: Theme.font-ui;
+                                font-size: Theme.type-body;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            Text {
+                                text: spot.latitude + ", " + spot.longitude;
+                                color: Theme.text-muted;
+                                font-family: Theme.font-mono;
+                                font-size: Theme.type-caption;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        Pill {
+                            label: "Use";
+                            enabled: root.enabled;
+                            clicked => { root.spot-chosen(spot.name); }
+                        }
+
+                        Pill {
+                            label: "Remove";
+                            enabled: root.enabled;
+                            clicked => { root.spot-removed(spot.name); }
+                        }
+                    }
                 }
             }
         }
