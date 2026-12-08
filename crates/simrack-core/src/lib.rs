@@ -1,5 +1,6 @@
 //! Shared domain model, provider traits, store, config and environment checks.
 
+pub mod appearance;
 pub mod env;
 
 mod disk;

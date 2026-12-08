@@ -4,6 +4,7 @@ use std::path::Path;
 
 use async_trait::async_trait;
 
+use crate::appearance::{Appearance, RuntimeControls};
 use crate::domain::{BootOptions, CapabilitySet, CreateOptions, Device, DeviceId, Platform};
 use crate::error::SimError;
 use crate::location::Location;
@@ -67,6 +68,29 @@ pub trait DeviceProvider: Send + Sync {
 
     async fn push(&self, _id: &DeviceId, _bundle_id: &str, _payload: &str) -> Result<(), SimError> {
         Err(SimError::Unsupported(crate::domain::Capability::Push))
+    }
+
+    async fn set_appearance(
+        &self,
+        _id: &DeviceId,
+        _appearance: Appearance,
+    ) -> Result<(), SimError> {
+        Err(SimError::Unsupported(crate::domain::Capability::Appearance))
+    }
+
+    async fn set_airplane_mode(&self, _id: &DeviceId, _enabled: bool) -> Result<(), SimError> {
+        Err(SimError::Unsupported(
+            crate::domain::Capability::AirplaneMode,
+        ))
+    }
+
+    async fn set_clean_status_bar(&self, _id: &DeviceId, _enabled: bool) -> Result<(), SimError> {
+        Err(SimError::Unsupported(crate::domain::Capability::StatusBar))
+    }
+
+    /// Read the controls the platform can report. The default reports nothing.
+    async fn runtime_controls(&self, _id: &DeviceId) -> Result<RuntimeControls, SimError> {
+        Ok(RuntimeControls::default())
     }
 
     async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError>;

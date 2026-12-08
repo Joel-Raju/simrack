@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use simrack_core::appearance::{Appearance, RuntimeControls};
 use simrack_core::location::{Location, SavedSpot};
 use simrack_core::openurl;
 use simrack_core::record::{self, RecordMachine, Recording};
@@ -49,6 +50,8 @@ thread_local! {
     static DIALOG_INTENT: RefCell<Option<DialogIntent>> = const { RefCell::new(None) };
     static CONFIG: RefCell<Option<Config>> = const { RefCell::new(None) };
     static CONFIG_PATH: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+    static RUNTIME_STATE: RefCell<HashMap<DeviceId, RuntimeControls>> =
+        RefCell::new(HashMap::new());
 }
 
 enum DialogIntent {
@@ -124,30 +127,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     });
     let weak = ui.as_weak();
+    let load_handle = handle.clone();
     ui.on_device_selected(move |id| {
         SIDEBAR.with(|model| model.borrow_mut().select(&id));
         if let Some(ui) = weak.upgrade() {
             apply_sidebar_selection(&ui);
+            load_runtime_controls_for_selection(&ui, &load_handle);
         }
     });
 
     let weak = ui.as_weak();
+    let load_handle = handle.clone();
     ui.on_next_device(move || {
         SIDEBAR.with(|model| {
             let _ = model.borrow_mut().select_next();
         });
         if let Some(ui) = weak.upgrade() {
             apply_sidebar_selection(&ui);
+            load_runtime_controls_for_selection(&ui, &load_handle);
         }
     });
 
     let weak = ui.as_weak();
+    let load_handle = handle.clone();
     ui.on_previous_device(move || {
         SIDEBAR.with(|model| {
             let _ = model.borrow_mut().select_previous();
         });
         if let Some(ui) = weak.upgrade() {
             apply_sidebar_selection(&ui);
+            load_runtime_controls_for_selection(&ui, &load_handle);
         }
     });
     ui.on_new_device(|| {
@@ -180,6 +189,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             SIDEBAR.with(|model| model.borrow_mut().select(id));
             if let Some(ui) = weak.upgrade() {
                 apply_sidebar_selection(&ui);
+                load_runtime_controls_for_selection(&ui, &action_handle);
                 ui.set_palette_query("".into());
                 ui.set_palette_index(0);
             }
@@ -256,6 +266,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_send_push(move |bundle_id, payload| {
         if let Some(ui) = weak.upgrade() {
             execute_push(&ui, bundle_id.as_str(), payload.as_str(), &action_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let action_handle = handle.clone();
+    ui.on_set_dark_mode(move |dark| {
+        if let Some(ui) = weak.upgrade() {
+            execute_appearance(&ui, dark, &action_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let action_handle = handle.clone();
+    ui.on_set_airplane_mode(move |enabled| {
+        if let Some(ui) = weak.upgrade() {
+            execute_airplane_mode(&ui, enabled, &action_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let action_handle = handle.clone();
+    ui.on_set_clean_status_bar(move |enabled| {
+        if let Some(ui) = weak.upgrade() {
+            execute_clean_status_bar(&ui, enabled, &action_handle);
         }
     });
 
@@ -1101,6 +1135,296 @@ fn save_saved_spot(ui: &MainWindow, name: &str, latitude: &str, longitude: &str,
     show_toast(ui, format!("Saved {name}"), "", "");
 }
 
+fn execute_appearance(ui: &MainWindow, dark: bool, handle: &Handle) {
+    let Some(device) = selected_device() else {
+        return;
+    };
+    if device.state != DeviceState::Booted {
+        ui.set_appearance_dark(!dark);
+        show_toast(
+            ui,
+            "Boot the device before changing appearance".to_string(),
+            "",
+            "",
+        );
+        return;
+    }
+
+    let id = device.id.clone();
+    let previous = RUNTIME_STATE.with(|map| {
+        map.borrow()
+            .get(&id)
+            .and_then(|controls| controls.dark)
+            .unwrap_or(!dark)
+    });
+    let started = ACTIONS.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let controller = slot.as_mut()?;
+        controller.try_start(&id).then_some(())
+    });
+    if started.is_none() {
+        return;
+    }
+    let provider = PROVIDERS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|providers| providers.for_id(&id).clone())
+    });
+    let Some(provider) = provider else {
+        return;
+    };
+
+    let weak = ui.as_weak();
+    handle.spawn(async move {
+        let result = provider
+            .set_appearance(&id, Appearance::from_dark(dark))
+            .await;
+
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                ACTIONS.with(|slot| {
+                    if let Some(controller) = slot.borrow_mut().as_mut() {
+                        controller.finish(&id);
+                    }
+                });
+                match result {
+                    Ok(()) => {
+                        RUNTIME_STATE.with(|map| {
+                            map.borrow_mut().entry(id.clone()).or_default().dark = Some(dark);
+                        });
+                        show_toast(
+                            &ui,
+                            format!("Dark mode {}", if dark { "on" } else { "off" }),
+                            "",
+                            "",
+                        );
+                    }
+                    Err(error) => {
+                        ui.set_appearance_dark(previous);
+                        show_toast(
+                            &ui,
+                            error.user_message(),
+                            &error.fix_hint().unwrap_or_default(),
+                            "",
+                        );
+                    }
+                }
+            }
+        });
+    });
+}
+
+fn execute_airplane_mode(ui: &MainWindow, enabled: bool, handle: &Handle) {
+    let Some(device) = selected_device() else {
+        return;
+    };
+    if device.state != DeviceState::Booted {
+        ui.set_airplane_mode(!enabled);
+        show_toast(
+            ui,
+            "Boot the device before changing airplane mode".to_string(),
+            "",
+            "",
+        );
+        return;
+    }
+
+    let id = device.id.clone();
+    let previous = RUNTIME_STATE.with(|map| {
+        map.borrow()
+            .get(&id)
+            .and_then(|controls| controls.airplane)
+            .unwrap_or(!enabled)
+    });
+    let started = ACTIONS.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let controller = slot.as_mut()?;
+        controller.try_start(&id).then_some(())
+    });
+    if started.is_none() {
+        return;
+    }
+    let provider = PROVIDERS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|providers| providers.for_id(&id).clone())
+    });
+    let Some(provider) = provider else {
+        return;
+    };
+
+    let weak = ui.as_weak();
+    handle.spawn(async move {
+        let result = provider.set_airplane_mode(&id, enabled).await;
+
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                ACTIONS.with(|slot| {
+                    if let Some(controller) = slot.borrow_mut().as_mut() {
+                        controller.finish(&id);
+                    }
+                });
+                match result {
+                    Ok(()) => {
+                        RUNTIME_STATE.with(|map| {
+                            map.borrow_mut().entry(id.clone()).or_default().airplane =
+                                Some(enabled);
+                        });
+                        show_toast(
+                            &ui,
+                            format!("Airplane mode {}", if enabled { "on" } else { "off" }),
+                            "",
+                            "",
+                        );
+                    }
+                    Err(error) => {
+                        ui.set_airplane_mode(previous);
+                        show_toast(
+                            &ui,
+                            error.user_message(),
+                            &error.fix_hint().unwrap_or_default(),
+                            "",
+                        );
+                    }
+                }
+            }
+        });
+    });
+}
+
+fn execute_clean_status_bar(ui: &MainWindow, enabled: bool, handle: &Handle) {
+    let Some(device) = selected_device() else {
+        return;
+    };
+    if device.state != DeviceState::Booted {
+        ui.set_clean_status_bar(!enabled);
+        show_toast(
+            ui,
+            "Boot the device before changing the status bar".to_string(),
+            "",
+            "",
+        );
+        return;
+    }
+
+    let id = device.id.clone();
+    let previous = RUNTIME_STATE.with(|map| {
+        map.borrow()
+            .get(&id)
+            .and_then(|controls| controls.clean_status_bar)
+            .unwrap_or(!enabled)
+    });
+    let started = ACTIONS.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let controller = slot.as_mut()?;
+        controller.try_start(&id).then_some(())
+    });
+    if started.is_none() {
+        return;
+    }
+    let provider = PROVIDERS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|providers| providers.for_id(&id).clone())
+    });
+    let Some(provider) = provider else {
+        return;
+    };
+
+    let weak = ui.as_weak();
+    handle.spawn(async move {
+        let result = provider.set_clean_status_bar(&id, enabled).await;
+
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                ACTIONS.with(|slot| {
+                    if let Some(controller) = slot.borrow_mut().as_mut() {
+                        controller.finish(&id);
+                    }
+                });
+                match result {
+                    Ok(()) => {
+                        RUNTIME_STATE.with(|map| {
+                            map.borrow_mut()
+                                .entry(id.clone())
+                                .or_default()
+                                .clean_status_bar = Some(enabled);
+                        });
+                        show_toast(
+                            &ui,
+                            format!("Clean status bar {}", if enabled { "on" } else { "off" }),
+                            "",
+                            "",
+                        );
+                    }
+                    Err(error) => {
+                        ui.set_clean_status_bar(previous);
+                        show_toast(
+                            &ui,
+                            error.user_message(),
+                            &error.fix_hint().unwrap_or_default(),
+                            "",
+                        );
+                    }
+                }
+            }
+        });
+    });
+}
+
+fn load_runtime_controls_for_selection(ui: &MainWindow, handle: &Handle) {
+    let id = SIDEBAR.with(|model| model.borrow().selected_device().map(|device| device.id));
+    if let Some(id) = id {
+        load_runtime_controls(ui, &id, handle);
+    }
+}
+
+fn load_runtime_controls(ui: &MainWindow, id: &DeviceId, handle: &Handle) {
+    let provider = PROVIDERS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|providers| providers.for_id(id).clone())
+    });
+    let Some(provider) = provider else {
+        return;
+    };
+
+    let id = id.clone();
+    let weak = ui.as_weak();
+    handle.spawn(async move {
+        if let Ok(controls) = provider.runtime_controls(&id).await {
+            RUNTIME_STATE.with(|map| {
+                map.borrow_mut().insert(id.clone(), controls);
+            });
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = weak.upgrade() {
+                    let still_selected = SIDEBAR.with(|model| {
+                        model
+                            .borrow()
+                            .selected_device()
+                            .is_some_and(|device| device.id == id)
+                    });
+                    if still_selected {
+                        apply_runtime_controls(&ui, &controls);
+                    }
+                }
+            });
+        }
+    });
+}
+
+fn apply_runtime_controls(ui: &MainWindow, controls: &RuntimeControls) {
+    if let Some(dark) = controls.dark {
+        ui.set_appearance_dark(dark);
+    }
+    if let Some(airplane) = controls.airplane {
+        ui.set_airplane_mode(airplane);
+    }
+    if let Some(clean) = controls.clean_status_bar {
+        ui.set_clean_status_bar(clean);
+    }
+}
+
 fn execute_open_url(ui: &MainWindow, url: &str, handle: &Handle) {
     let Some(device) = selected_device() else {
         return;
@@ -1708,4 +2032,21 @@ fn refresh_console(ui: &MainWindow) {
                 .as_ref()
                 .is_some_and(|device| device.platform == Platform::Ios),
     );
+
+    let controls = selected
+        .as_ref()
+        .and_then(|device| RUNTIME_STATE.with(|map| map.borrow().get(&device.id).copied()))
+        .unwrap_or_default();
+    ui.set_appearance_dark(controls.dark.unwrap_or(false));
+    ui.set_airplane_mode(controls.airplane.unwrap_or(false));
+    ui.set_clean_status_bar(controls.clean_status_bar.unwrap_or(false));
+    let android = selected
+        .as_ref()
+        .is_some_and(|device| device.platform == Platform::Android);
+    let ios = selected
+        .as_ref()
+        .is_some_and(|device| device.platform == Platform::Ios);
+    ui.set_appearance_enabled(booted);
+    ui.set_airplane_visible(android);
+    ui.set_clean_status_visible(ios);
 }

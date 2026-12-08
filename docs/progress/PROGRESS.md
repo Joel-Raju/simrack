@@ -40,7 +40,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M4-04 Location (P0 ·HUMAN gate) | done | d21248a | `cargo test location` 12 passed · real iOS + Android spots reached Maps (human-approved) · toasts now auto-hide after 3 s with a close button · `just verify` exit 0 |
 | M4-05 Open shell (P0 ·HUMAN gate) | done | eb9f2e7 | `cargo test shell` 7 passed · real Android `adb shell` opened in Terminal; iOS shows no fake shell key (human-approved) · `just verify` exit 0 |
 | M4-06 Open URL and push (P0) | done | ebcd12a | `cargo test openurl` 3 + `open_url` 5 + `push` 6 passed (cargo rejects two filters) · real iOS open-url + push worked · `just verify` exit 0 |
-| M4-07 Appearance and status bar (P0) | todo | | |
+| M4-07 Appearance and status bar (P0 ·HUMAN gate) | done | — | `cargo test appearance` 12 passed · real iOS dark/status bar + Android dark/airplane toggled (human-approved) · `just verify` exit 0 |
 | M4-08 Media, install, camera config (STRETCH) | todo | | |
 | M5-01 Catalog of hardware and system images (P0) | todo | | |
 | M5-02 Download manager (P0) | todo | | |

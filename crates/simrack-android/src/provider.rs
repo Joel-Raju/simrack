@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
+use simrack_core::appearance::{Appearance, RuntimeControls};
 use simrack_core::location::Location;
 use simrack_core::record::Recording;
 use simrack_core::rotate::Rotation;
@@ -340,6 +341,8 @@ impl DeviceProvider for AndroidProvider {
             Capability::Wipe,
             Capability::Delete,
             Capability::OpenUrl,
+            Capability::Appearance,
+            Capability::AirplaneMode,
         ]
         .into_iter()
         .collect();
@@ -617,6 +620,111 @@ impl DeviceProvider for AndroidProvider {
             return Err(nonzero(output));
         }
         Ok(())
+    }
+
+    async fn set_appearance(&self, id: &DeviceId, appearance: Appearance) -> Result<(), SimError> {
+        ensure_android(id)?;
+        let adb = self.sdk.require_adb()?;
+        let serial = self.find_running(id.value()).await?.ok_or_else(|| {
+            SimError::State("boot the emulator before changing appearance".to_string())
+        })?;
+
+        let output = self
+            .run(
+                adb,
+                &[
+                    "-s",
+                    serial.as_str(),
+                    "shell",
+                    "cmd",
+                    "uimode",
+                    "night",
+                    appearance.night_arg(),
+                ],
+            )
+            .await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(())
+    }
+
+    async fn set_airplane_mode(&self, id: &DeviceId, enabled: bool) -> Result<(), SimError> {
+        ensure_android(id)?;
+        let adb = self.sdk.require_adb()?;
+        let serial = self.find_running(id.value()).await?.ok_or_else(|| {
+            SimError::State("boot the emulator before changing airplane mode".to_string())
+        })?;
+
+        let mode = if enabled { "enable" } else { "disable" };
+        let output = self
+            .run(
+                adb,
+                &[
+                    "-s",
+                    serial.as_str(),
+                    "shell",
+                    "cmd",
+                    "connectivity",
+                    "airplane-mode",
+                    mode,
+                ],
+            )
+            .await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(())
+    }
+
+    async fn runtime_controls(&self, id: &DeviceId) -> Result<RuntimeControls, SimError> {
+        ensure_android(id)?;
+        let adb = self.sdk.require_adb()?;
+        let Some(serial) = self.find_running(id.value()).await? else {
+            return Ok(RuntimeControls::default());
+        };
+
+        let night = self
+            .run(
+                adb,
+                &["-s", serial.as_str(), "shell", "cmd", "uimode", "night"],
+            )
+            .await?;
+        let dark = if night.success() {
+            Appearance::from_night_mode(&night.stdout_lossy()).map(Appearance::is_dark)
+        } else {
+            None
+        };
+
+        let airplane = self
+            .run(
+                adb,
+                &[
+                    "-s",
+                    serial.as_str(),
+                    "shell",
+                    "settings",
+                    "get",
+                    "global",
+                    "airplane_mode_on",
+                ],
+            )
+            .await?;
+        let airplane = if airplane.success() {
+            match airplane.stdout_lossy().trim() {
+                "0" => Some(false),
+                "1" => Some(true),
+                _ => None,
+            }
+        } else {
+            None
+        };
+
+        Ok(RuntimeControls {
+            dark,
+            airplane,
+            clean_status_bar: None,
+        })
     }
 
     async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError> {
@@ -1811,6 +1919,149 @@ mod tests {
                 ]
             )
         );
+    }
+
+    #[tokio::test]
+    async fn appearance_dark_mode_uses_uimode_night() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        script_list(
+            &fake,
+            "Pixel_9a\n",
+            "List of devices attached\nemulator-5554\tdevice\n\n",
+        );
+        script_avd_name(&fake, SERIAL, AVD_NAME);
+        fake.script(
+            ToolCommand::new(ADB).args(["-s", SERIAL, "shell", "cmd", "uimode", "night", "yes"]),
+            FakeResponse::ok("Night mode: yes\n"),
+        );
+        fake.script(
+            ToolCommand::new(ADB).args(["-s", SERIAL, "shell", "cmd", "uimode", "night", "no"]),
+            FakeResponse::ok("Night mode: no\n"),
+        );
+
+        let provider = provider(fake.clone(), &temp);
+        provider
+            .set_appearance(&android_id(), Appearance::Dark)
+            .await
+            .unwrap();
+        provider
+            .set_appearance(&android_id(), Appearance::Light)
+            .await
+            .unwrap();
+
+        let calls = fake.calls();
+        assert_eq!(calls[2].1[4], "uimode");
+        assert_eq!(calls[2].1[6], "yes");
+        assert_eq!(calls[5].1[6], "no");
+    }
+
+    #[tokio::test]
+    async fn appearance_airplane_mode_uses_connectivity() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        script_list(
+            &fake,
+            "Pixel_9a\n",
+            "List of devices attached\nemulator-5554\tdevice\n\n",
+        );
+        script_avd_name(&fake, SERIAL, AVD_NAME);
+        fake.script(
+            ToolCommand::new(ADB).args([
+                "-s",
+                SERIAL,
+                "shell",
+                "cmd",
+                "connectivity",
+                "airplane-mode",
+                "enable",
+            ]),
+            FakeResponse::ok(""),
+        );
+        fake.script(
+            ToolCommand::new(ADB).args([
+                "-s",
+                SERIAL,
+                "shell",
+                "cmd",
+                "connectivity",
+                "airplane-mode",
+                "disable",
+            ]),
+            FakeResponse::ok(""),
+        );
+
+        let provider = provider(fake.clone(), &temp);
+        provider
+            .set_airplane_mode(&android_id(), true)
+            .await
+            .unwrap();
+        provider
+            .set_airplane_mode(&android_id(), false)
+            .await
+            .unwrap();
+
+        let calls = fake.calls();
+        assert_eq!(
+            calls[2].1,
+            vec![
+                OsString::from("-s"),
+                OsString::from(SERIAL),
+                OsString::from("shell"),
+                OsString::from("cmd"),
+                OsString::from("connectivity"),
+                OsString::from("airplane-mode"),
+                OsString::from("enable")
+            ]
+        );
+        assert_eq!(calls[5].1[6], "disable");
+    }
+
+    #[tokio::test]
+    async fn appearance_runtime_controls_read_the_device() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        script_list(
+            &fake,
+            "Pixel_9a\n",
+            "List of devices attached\nemulator-5554\tdevice\n\n",
+        );
+        script_avd_name(&fake, SERIAL, AVD_NAME);
+        fake.script(
+            ToolCommand::new(ADB).args(["-s", SERIAL, "shell", "cmd", "uimode", "night"]),
+            FakeResponse::ok("Night mode: yes\n"),
+        );
+        fake.script(
+            ToolCommand::new(ADB).args([
+                "-s",
+                SERIAL,
+                "shell",
+                "settings",
+                "get",
+                "global",
+                "airplane_mode_on",
+            ]),
+            FakeResponse::ok("1\n"),
+        );
+
+        let controls = provider(fake, &temp)
+            .runtime_controls(&android_id())
+            .await
+            .unwrap();
+        assert_eq!(controls.dark, Some(true));
+        assert_eq!(controls.airplane, Some(true));
+        assert_eq!(controls.clean_status_bar, None);
+    }
+
+    #[test]
+    fn appearance_capabilities_follow_platform() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        let provider = provider(fake, &temp);
+        let capabilities = provider.capabilities(&booted_device());
+        assert!(capabilities.contains(Capability::Appearance));
+        assert!(capabilities.contains(Capability::AirplaneMode));
+        assert!(!capabilities.contains(Capability::StatusBar));
     }
 
     #[ignore = "boots and kills a real emulator; run with just it-android"]

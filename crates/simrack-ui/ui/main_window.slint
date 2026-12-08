@@ -39,6 +39,12 @@ export component MainWindow inherits Window {
     in-out property <string> push-payload: "";
     in property <bool> push-visible: true;
     in property <bool> push-enabled: true;
+    in-out property <bool> appearance-dark: false;
+    in-out property <bool> airplane-mode: false;
+    in-out property <bool> clean-status-bar: false;
+    in property <bool> airplane-visible: false;
+    in property <bool> clean-status-visible: false;
+    in property <bool> appearance-enabled: true;
     callback location-set(string, string);
     callback location-clear();
     callback location-spot-chosen(string);
@@ -46,6 +52,9 @@ export component MainWindow inherits Window {
     callback location-spot-save(string, string, string);
     callback open-url(string);
     callback send-push(string, string);
+    callback set-dark-mode(bool);
+    callback set-airplane-mode(bool);
+    callback set-clean-status-bar(bool);
 
     in-out property <string> selected-id: "";
     in-out property <string> search-query: "";
@@ -248,6 +257,12 @@ export component MainWindow inherits Window {
                 push-payload <=> root.push-payload;
                 push-visible: root.push-visible;
                 push-enabled: root.push-enabled;
+                appearance-dark <=> root.appearance-dark;
+                airplane-mode <=> root.airplane-mode;
+                clean-status-bar <=> root.clean-status-bar;
+                airplane-visible: root.airplane-visible;
+                clean-status-visible: root.clean-status-visible;
+                appearance-enabled: root.appearance-enabled;
                 action(id) => { root.console-action(id); }
                 location-set(lat, lon) => { root.location-set(lat, lon); }
                 location-clear() => { root.location-clear(); }
@@ -256,6 +271,9 @@ export component MainWindow inherits Window {
                 location-spot-save(name, lat, lon) => { root.location-spot-save(name, lat, lon); }
                 open-url(url) => { root.open-url(url); }
                 send-push(bundle, payload) => { root.send-push(bundle, payload); }
+                set-dark-mode(value) => { root.set-dark-mode(value); }
+                set-airplane-mode(value) => { root.set-airplane-mode(value); }
+                set-clean-status-bar(value) => { root.set-clean-status-bar(value); }
             }
         }
     }

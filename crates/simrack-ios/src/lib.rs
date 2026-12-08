@@ -9,6 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
+use simrack_core::appearance::{Appearance, RuntimeControls};
 use simrack_core::location::Location;
 use simrack_core::record::Recording;
 use simrack_core::rotate::Rotation;
@@ -202,6 +203,8 @@ impl DeviceProvider for IosProvider {
             Capability::Delete,
             Capability::OpenUrl,
             Capability::Push,
+            Capability::Appearance,
+            Capability::StatusBar,
         ]
         .into_iter()
         .collect()
@@ -447,6 +450,89 @@ impl DeviceProvider for IosProvider {
             return Err(nonzero(output));
         }
         Ok(())
+    }
+
+    async fn set_appearance(&self, id: &DeviceId, appearance: Appearance) -> Result<(), SimError> {
+        ensure_ios(id)?;
+        self.ensure_booted(id).await?;
+
+        let output = self
+            .execute(simctl(&[
+                "ui",
+                id.value(),
+                "appearance",
+                appearance.simctl_arg(),
+            ]))
+            .await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(())
+    }
+
+    async fn set_clean_status_bar(&self, id: &DeviceId, enabled: bool) -> Result<(), SimError> {
+        ensure_ios(id)?;
+        self.ensure_booted(id).await?;
+
+        let output = if enabled {
+            self.execute(simctl(&[
+                "status_bar",
+                id.value(),
+                "override",
+                "--time",
+                "9:41",
+                "--batteryState",
+                "charged",
+                "--batteryLevel",
+                "100",
+                "--cellularBars",
+                "4",
+                "--wifiBars",
+                "3",
+            ]))
+            .await?
+        } else {
+            self.execute(simctl(&["status_bar", id.value(), "clear"]))
+                .await?
+        };
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(())
+    }
+
+    async fn runtime_controls(&self, id: &DeviceId) -> Result<RuntimeControls, SimError> {
+        ensure_ios(id)?;
+        self.ensure_booted(id).await?;
+
+        let appearance = self
+            .execute(simctl(&["ui", id.value(), "appearance"]))
+            .await?;
+        let dark = if appearance.success() {
+            Appearance::from_simctl(&appearance.stdout_lossy()).map(Appearance::is_dark)
+        } else {
+            None
+        };
+
+        let status = self
+            .execute(simctl(&["status_bar", id.value(), "list"]))
+            .await?;
+        let clean_status_bar = if status.success() {
+            Some(status.stdout_lossy().lines().any(|line| {
+                let line = line.trim();
+                !line.is_empty()
+                    && !line.starts_with("Current Status Bar Overrides")
+                    && line.contains(':')
+            }))
+        } else {
+            None
+        };
+
+        Ok(RuntimeControls {
+            dark,
+            airplane: None,
+            clean_status_bar,
+        })
     }
 
     async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError> {
@@ -1341,6 +1427,142 @@ mod tests {
             .unwrap_err();
         assert!(matches!(error, SimError::InvalidInput(_)), "{error:?}");
         assert_eq!(fake.calls().len(), 1, "only the device list should run");
+    }
+
+    #[tokio::test]
+    async fn appearance_dark_and_light_use_simctl_ui() {
+        let fake = FakeRunner::new();
+        fake.script(
+            command("devices"),
+            FakeResponse::ok(devices_with_state("Booted")),
+        );
+        fake.script(
+            simctl(&["ui", IOS_UDID, "appearance", "dark"]),
+            FakeResponse::ok(""),
+        );
+        fake.script(
+            simctl(&["ui", IOS_UDID, "appearance", "light"]),
+            FakeResponse::ok(""),
+        );
+
+        let provider = provider(fake.clone());
+        provider
+            .set_appearance(&ios_id(), Appearance::Dark)
+            .await
+            .unwrap();
+        provider
+            .set_appearance(&ios_id(), Appearance::Light)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            fake.calls()[1],
+            call("xcrun", &["simctl", "ui", IOS_UDID, "appearance", "dark"])
+        );
+        assert_eq!(
+            fake.calls()[3],
+            call("xcrun", &["simctl", "ui", IOS_UDID, "appearance", "light"])
+        );
+    }
+
+    #[tokio::test]
+    async fn appearance_status_bar_override_and_clear() {
+        let fake = FakeRunner::new();
+        fake.script(
+            command("devices"),
+            FakeResponse::ok(devices_with_state("Booted")),
+        );
+        fake.script(
+            simctl(&[
+                "status_bar",
+                IOS_UDID,
+                "override",
+                "--time",
+                "9:41",
+                "--batteryState",
+                "charged",
+                "--batteryLevel",
+                "100",
+                "--cellularBars",
+                "4",
+                "--wifiBars",
+                "3",
+            ]),
+            FakeResponse::ok(""),
+        );
+        fake.script(
+            simctl(&["status_bar", IOS_UDID, "clear"]),
+            FakeResponse::ok(""),
+        );
+
+        let provider = provider(fake.clone());
+        provider
+            .set_clean_status_bar(&ios_id(), true)
+            .await
+            .unwrap();
+        provider
+            .set_clean_status_bar(&ios_id(), false)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            fake.calls()[1],
+            call(
+                "xcrun",
+                &[
+                    "simctl",
+                    "status_bar",
+                    IOS_UDID,
+                    "override",
+                    "--time",
+                    "9:41",
+                    "--batteryState",
+                    "charged",
+                    "--batteryLevel",
+                    "100",
+                    "--cellularBars",
+                    "4",
+                    "--wifiBars",
+                    "3"
+                ]
+            )
+        );
+        assert_eq!(
+            fake.calls()[3],
+            call("xcrun", &["simctl", "status_bar", IOS_UDID, "clear"])
+        );
+    }
+
+    #[tokio::test]
+    async fn appearance_runtime_controls_read_the_device() {
+        let fake = FakeRunner::new();
+        fake.script(
+            command("devices"),
+            FakeResponse::ok(devices_with_state("Booted")),
+        );
+        fake.script(
+            simctl(&["ui", IOS_UDID, "appearance"]),
+            FakeResponse::ok("dark\n"),
+        );
+        fake.script(
+            simctl(&["status_bar", IOS_UDID, "list"]),
+            FakeResponse::ok(
+                "Current Status Bar Overrides:\n=============================\nTime: 9:41\n",
+            ),
+        );
+
+        let controls = provider(fake).runtime_controls(&ios_id()).await.unwrap();
+        assert_eq!(controls.dark, Some(true));
+        assert_eq!(controls.clean_status_bar, Some(true));
+        assert_eq!(controls.airplane, None);
+    }
+
+    #[test]
+    fn appearance_capabilities_follow_platform() {
+        let capabilities = provider(FakeRunner::new()).capabilities(&booted_device("iPad"));
+        assert!(capabilities.contains(Capability::Appearance));
+        assert!(capabilities.contains(Capability::StatusBar));
+        assert!(!capabilities.contains(Capability::AirplaneMode));
     }
 
     #[tokio::test]

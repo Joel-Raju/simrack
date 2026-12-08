@@ -180,5 +180,11 @@ fn main_window_renders_the_console_and_runtime_cards() {
     ui.set_open_url_enabled(true);
     ui.set_push_visible(true);
     ui.set_push_enabled(true);
+    ui.set_appearance_enabled(true);
+    ui.set_airplane_visible(true);
+    ui.set_clean_status_visible(true);
+    ui.set_appearance_dark(true);
+    ui.set_airplane_mode(false);
+    ui.set_clean_status_bar(true);
     ui.show().unwrap();
 }

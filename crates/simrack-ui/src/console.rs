@@ -19,6 +19,7 @@ pub fn console_capabilities(platform: Platform, ios_rotate: bool) -> CapabilityS
         Capability::Screenshot,
         Capability::Record,
         Capability::OpenUrl,
+        Capability::Appearance,
     ]
     .into_iter()
     .collect();
@@ -30,10 +31,12 @@ pub fn console_capabilities(platform: Platform, ios_rotate: bool) -> CapabilityS
     // The iOS runtime has no interactive shell (ADR 0003).
     if platform == Platform::Android {
         capabilities.insert(Capability::OpenShell);
+        capabilities.insert(Capability::AirplaneMode);
     }
-    // Push notifications are iOS-only.
+    // Push notifications and clean status bars are iOS-only.
     if platform == Platform::Ios {
         capabilities.insert(Capability::Push);
+        capabilities.insert(Capability::StatusBar);
     }
     capabilities
 }
@@ -463,6 +466,19 @@ mod tests {
         assert!(android.contains(Capability::OpenUrl));
         assert!(!android.contains(Capability::Push));
         assert!(android.contains(Capability::OpenShell));
+    }
+
+    #[test]
+    fn console_capabilities_include_platform_appearance_controls() {
+        let ios = console_capabilities(Platform::Ios, false);
+        assert!(ios.contains(Capability::Appearance));
+        assert!(ios.contains(Capability::StatusBar));
+        assert!(!ios.contains(Capability::AirplaneMode));
+
+        let android = console_capabilities(Platform::Android, false);
+        assert!(android.contains(Capability::Appearance));
+        assert!(android.contains(Capability::AirplaneMode));
+        assert!(!android.contains(Capability::StatusBar));
     }
 
     #[test]

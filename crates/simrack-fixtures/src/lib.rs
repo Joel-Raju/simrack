@@ -261,6 +261,22 @@ impl DeviceProvider for FakeProvider {
         self.require_booted(id, "sending a push")
     }
 
+    async fn set_appearance(
+        &self,
+        id: &DeviceId,
+        _appearance: simrack_core::appearance::Appearance,
+    ) -> Result<(), SimError> {
+        self.require_booted(id, "changing appearance")
+    }
+
+    async fn set_airplane_mode(&self, id: &DeviceId, _enabled: bool) -> Result<(), SimError> {
+        self.require_booted(id, "changing airplane mode")
+    }
+
+    async fn set_clean_status_bar(&self, id: &DeviceId, _enabled: bool) -> Result<(), SimError> {
+        self.require_booted(id, "changing the status bar")
+    }
+
     async fn create(&self, _options: &CreateOptions) -> Result<DeviceId, SimError> {
         Err(SimError::Unsupported(Capability::Boot))
     }

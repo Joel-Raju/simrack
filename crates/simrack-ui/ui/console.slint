@@ -1,8 +1,8 @@
 import { Theme } from "theme.slint";
 import { ConsoleKey, SavedSpotRow } from "types.slint";
-import { Card, DisplayPanel, Key } from "components/components.slint";
+import { DisplayPanel, Key } from "components/components.slint";
 import { LocationCard } from "location.slint";
-import { OpenUrlCard, PushCard } from "runtime.slint";
+import { OpenUrlCard, PushCard, AppearanceCard } from "runtime.slint";
 
 export component Console inherits Rectangle {
     in property <[ConsoleKey]> keys: [];
@@ -22,6 +22,12 @@ export component Console inherits Rectangle {
     in-out property <string> push-payload: "";
     in property <bool> push-visible: true;
     in property <bool> push-enabled: true;
+    in-out property <bool> appearance-dark: false;
+    in-out property <bool> airplane-mode: false;
+    in-out property <bool> clean-status-bar: false;
+    in property <bool> airplane-visible: false;
+    in property <bool> clean-status-visible: false;
+    in property <bool> appearance-enabled: true;
     callback action(string);
     callback location-set(string, string);
     callback location-clear();
@@ -30,6 +36,9 @@ export component Console inherits Rectangle {
     callback location-spot-save(string, string, string);
     callback open-url(string);
     callback send-push(string, string);
+    callback set-dark-mode(bool);
+    callback set-airplane-mode(bool);
+    callback set-clean-status-bar(bool);
 
     background: transparent;
 
@@ -74,14 +83,22 @@ export component Console inherits Rectangle {
                 spot-removed(name) => { root.location-spot-remove(name); }
                 spot-saved(name, lat, lon) => { root.location-spot-save(name, lat, lon); }
             }
-            Card {
-                title: "Appearance";
-                body: "Light / dark and status-bar controls arrive in M4.";
+            AppearanceCard {
+                dark-mode <=> root.appearance-dark;
+                airplane-mode <=> root.airplane-mode;
+                clean-status-bar <=> root.clean-status-bar;
+                airplane-visible: root.airplane-visible;
+                clean-status-visible: root.clean-status-visible;
+                enabled: root.appearance-enabled;
+                set-dark-mode(value) => { root.set-dark-mode(value); }
+                set-airplane-mode(value) => { root.set-airplane-mode(value); }
+                set-clean-status-bar(value) => { root.set-clean-status-bar(value); }
             }
         }
 
         if root.window-width >= 1080px : HorizontalLayout {
             spacing: Theme.space-22;
+            alignment: start;
             LocationCard {
                 horizontal-stretch: 1;
                 latitude <=> root.location-latitude;
@@ -96,10 +113,17 @@ export component Console inherits Rectangle {
                 spot-removed(name) => { root.location-spot-remove(name); }
                 spot-saved(name, lat, lon) => { root.location-spot-save(name, lat, lon); }
             }
-            Card {
+            AppearanceCard {
                 horizontal-stretch: 1;
-                title: "Appearance";
-                body: "Light / dark and status-bar controls arrive in M4.";
+                dark-mode <=> root.appearance-dark;
+                airplane-mode <=> root.airplane-mode;
+                clean-status-bar <=> root.clean-status-bar;
+                airplane-visible: root.airplane-visible;
+                clean-status-visible: root.clean-status-visible;
+                enabled: root.appearance-enabled;
+                set-dark-mode(value) => { root.set-dark-mode(value); }
+                set-airplane-mode(value) => { root.set-airplane-mode(value); }
+                set-clean-status-bar(value) => { root.set-clean-status-bar(value); }
             }
         }
 

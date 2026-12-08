@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Inset, Pill, Raised } from "components/components.slint";
+import { Inset, Pill, Raised, Switch } from "components/components.slint";
 import { InsetInput } from "location.slint";
 
 export component OpenUrlCard inherits Rectangle {
@@ -141,3 +141,69 @@ export component PushCard inherits Rectangle {
         }
     }
 }
+
+export component AppearanceCard inherits Rectangle {
+    in-out property <bool> dark-mode: false;
+    in-out property <bool> airplane-mode: false;
+    in-out property <bool> clean-status-bar: false;
+    in property <bool> airplane-visible: false;
+    in property <bool> clean-status-visible: false;
+    in property <bool> enabled: true;
+    callback set-dark-mode(bool);
+    callback set-airplane-mode(bool);
+    callback set-clean-status-bar(bool);
+
+    height: 158px
+        + (root.airplane-visible ? 50px : 0px)
+        + (root.clean-status-visible ? 50px : 0px);
+    background: transparent;
+
+    Raised {
+        width: 100%;
+        height: 100%;
+        radius: Theme.radius-card;
+        opacity: root.enabled ? 1 : 0.6;
+    }
+
+    VerticalLayout {
+        padding: Theme.space-20;
+        spacing: Theme.space-10;
+
+        Text {
+            text: "Appearance";
+            color: Theme.text;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-title;
+            font-weight: 700;
+        }
+
+        Text {
+            text: "Device look and status-bar overrides.";
+            color: Theme.text-muted;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-body;
+        }
+
+        Switch {
+            label: "Dark mode";
+            checked <=> root.dark-mode;
+            enabled: root.enabled;
+            toggled(value) => { root.set-dark-mode(value); }
+        }
+
+        if root.airplane-visible : Switch {
+            label: "Airplane mode";
+            checked <=> root.airplane-mode;
+            enabled: root.enabled;
+            toggled(value) => { root.set-airplane-mode(value); }
+        }
+
+        if root.clean-status-visible : Switch {
+            label: "Clean status bar";
+            checked <=> root.clean-status-bar;
+            enabled: root.enabled;
+            toggled(value) => { root.set-clean-status-bar(value); }
+        }
+    }
+}
+
