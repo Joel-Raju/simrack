@@ -90,12 +90,24 @@ export component Sidebar inherits Rectangle {
         padding: Theme.space-20;
         spacing: Theme.space-16;
 
-        Text {
-            text: "SimRack";
-            color: Theme.text;
-            font-family: Theme.font-ui;
-            font-size: Theme.type-logo;
-            font-weight: 700;
+        HorizontalLayout {
+            spacing: Theme.space-12;
+            alignment: start;
+
+            Image {
+                width: 64px;
+                height: 64px;
+                source: @image-url("assets/app-icon.png");
+            }
+
+            Text {
+                text: "SimRack";
+                color: Theme.text;
+                font-family: Theme.font-ui;
+                font-size: Theme.type-logo;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
         }
 
         Text {

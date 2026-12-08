@@ -62,6 +62,7 @@ export component SimScrollView inherits Rectangle {
         y: 0;
         width: 14px;
         height: root.height;
+        enabled: root.enabled;
 
         property <length> start-content-y: 0px;
         property <length> start-mouse-y: 0px;
@@ -70,7 +71,9 @@ export component SimScrollView inherits Rectangle {
             if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
                 self.start-content-y = flickable.content-y;
                 self.start-mouse-y = self.mouse-y;
+                return EventResult.accept;
             }
+            EventResult.reject
         }
 
         moved => {
@@ -78,7 +81,7 @@ export component SimScrollView inherits Rectangle {
                 let travel = root.track-length - root.thumb-length;
                 if (travel > 0px) {
                     flickable.content-y = max(-root.maximum, min(0px,
-                        self.start-content-y + (self.mouse-y - self.start-mouse-y) * (root.maximum / travel)));
+                        self.start-content-y - (self.mouse-y - self.start-mouse-y) * (root.maximum / travel)));
                 }
             }
         }
@@ -86,9 +89,9 @@ export component SimScrollView inherits Rectangle {
         scroll-event(event) => {
             if (event.delta-y != 0) {
                 flickable.content-y = max(-root.maximum, min(0px, flickable.content-y + event.delta-y));
-                return accept;
+                return EventResult.accept;
             }
-            reject
+            EventResult.reject
         }
     }
 }
