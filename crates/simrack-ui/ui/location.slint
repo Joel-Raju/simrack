@@ -91,6 +91,7 @@ export component LocationCard inherits Rectangle {
             color: Theme.text-muted;
             font-family: Theme.font-ui;
             font-size: Theme.type-body;
+            wrap: word-wrap;
         }
 
         HorizontalLayout {
@@ -140,6 +141,8 @@ export component LocationCard inherits Rectangle {
             min-height: 140px;
 
             VerticalLayout {
+                padding-top: 4px;
+                padding-bottom: 4px;
                 spacing: Theme.space-8;
 
                 if root.spots.length == 0 : Text {
@@ -200,16 +203,20 @@ export component LocationCard inherits Rectangle {
 
             InsetInput {
                 horizontal-stretch: 1;
-                label: "Save current coordinates as";
+                label: "Spot name";
                 text <=> root.spot-name;
                 enabled: root.enabled;
             }
 
-            Pill {
-                label: "Save spot";
-                enabled: root.enabled;
-                clicked => {
-                    root.spot-saved(root.spot-name, root.latitude, root.longitude);
+            VerticalLayout {
+                padding-top: 20px;
+
+                Pill {
+                    label: "Save spot";
+                    enabled: root.enabled;
+                    clicked => {
+                        root.spot-saved(root.spot-name, root.latitude, root.longitude);
+                    }
                 }
             }
         }
