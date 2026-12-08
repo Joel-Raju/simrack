@@ -61,6 +61,31 @@ enum DialogIntent {
     OpenAccessibility,
 }
 
+/// Slint's `Window.icon` is a no-op on macOS; set the Dock icon through AppKit.
+#[cfg(target_os = "macos")]
+fn set_macos_dock_icon() {
+    use objc2::AnyThread;
+    use objc2_app_kit::{NSApplication, NSImage};
+    use objc2_foundation::{MainThreadMarker, NSData};
+
+    let Some(main_thread) = MainThreadMarker::new() else {
+        return;
+    };
+    let data = NSData::with_bytes(include_bytes!(
+        "../../../crates/simrack-ui/ui/assets/app-icon.png"
+    ));
+    let Some(image) = NSImage::initWithData(NSImage::alloc(), &data) else {
+        tracing::warn!("could not decode the app icon");
+        return;
+    };
+    let app = NSApplication::sharedApplication(main_thread);
+    // SAFETY: AppKit runs on the main thread and this runs before the event loop.
+    unsafe { app.setApplicationIconImage(Some(&image)) };
+}
+
+#[cfg(not(target_os = "macos"))]
+fn set_macos_dock_icon() {}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let started = Instant::now();
     let paths = AppPaths::new();
@@ -111,6 +136,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let handle = runtime.handle().clone();
 
     let ui = MainWindow::new()?;
+    set_macos_dock_icon();
     ui.set_dark(dark);
     ui.set_reduced_motion(reduce_motion);
     ui.set_status_text("Loading devices…".into());
@@ -388,6 +414,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let weak = ui.as_weak();
     runtime.spawn(drive_ui(updates, weak, started));
 
+    slint::Timer::single_shot(Duration::from_millis(150), set_macos_dock_icon);
     ui.run()?;
 
     let recordings: Vec<_> = RECORDINGS.with(|slot| slot.borrow_mut().drain().collect());
