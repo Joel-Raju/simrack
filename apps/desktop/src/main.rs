@@ -3,6 +3,7 @@
 mod actions;
 mod config;
 mod logging;
+mod onboarding;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -15,7 +16,8 @@ use std::time::{Duration, Instant};
 use simrack_android::HostResources;
 use simrack_core::appearance::{Appearance, RuntimeControls};
 use simrack_core::env::{
-    self, AccessibilityProbe, AccessibilityStatus, EnvCommand, EnvInputs, EnvOutput, EnvRunner,
+    self, AccessibilityProbe, AccessibilityStatus, EnvCheck, EnvCommand, EnvInputs, EnvOutput,
+    EnvRunner,
 };
 use simrack_core::location::{Location, SavedSpot};
 use simrack_core::media::{self, FileKind};
@@ -48,6 +50,7 @@ use tokio::sync::{watch, Notify};
 
 use crate::actions::{command_for_action, ActionController};
 use crate::config::{resolve_dark, AppPaths, Config};
+use crate::onboarding::StartScreen;
 
 thread_local! {
     static SIDEBAR: Rc<RefCell<SidebarModel>> = Rc::new(RefCell::new(SidebarModel::new()));
@@ -71,6 +74,8 @@ thread_local! {
     static WIZARD_BUSY: Cell<bool> = const { Cell::new(false) };
     static PENDING_SELECT: RefCell<Option<String>> = const { RefCell::new(None) };
     static ENV: RefCell<Option<EnvModel>> = const { RefCell::new(None) };
+    static FIRST_DEVICE_HINT: Cell<bool> = const { Cell::new(false) };
+    static STORE_READY: Cell<bool> = const { Cell::new(false) };
 }
 
 enum DialogIntent {
@@ -159,7 +164,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
+    let config_exists = paths.config_file.is_file();
     let config = Config::load(&paths.config_file);
+    let first_run = !config_exists && !config.onboarded;
     CONFIG.with(|slot| *slot.borrow_mut() = Some(config.clone()));
     CONFIG_PATH.with(|slot| *slot.borrow_mut() = Some(paths.config_file.clone()));
     tracing::debug!(
@@ -626,6 +633,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let weak = ui.as_weak();
     runtime.spawn(drive_ui(updates, weak, started));
+
+    if first_run {
+        start_onboarding(&ui, &handle);
+    }
 
     slint::Timer::single_shot(Duration::from_millis(150), set_macos_dock_icon);
     ui.run()?;
@@ -2395,6 +2406,7 @@ async fn drive_ui(
 }
 
 fn update_ui(ui: &MainWindow, devices: &[Device]) {
+    STORE_READY.set(true);
     let count = devices.len();
     ui.set_device_count(i32::try_from(count).unwrap_or(i32::MAX));
     ui.set_status_text(
@@ -2405,6 +2417,15 @@ fn update_ui(ui: &MainWindow, devices: &[Device]) {
         }
         .into(),
     );
+
+    if FIRST_DEVICE_HINT.replace(false) && count == 0 {
+        show_toast(
+            ui,
+            "No devices yet".to_string(),
+            "Create your first simulator with + New device.",
+            "",
+        );
+    }
 
     let selected = SIDEBAR.with(|model| {
         let mut model = model.borrow_mut();
@@ -2446,23 +2467,83 @@ fn open_env_screen(ui: &MainWindow, handle: &Handle) {
     let weak = ui.as_weak();
     let handle = handle.clone();
     handle.spawn(async move {
-        let checks = if std::env::var("SIMRACK_FAKE").as_deref() == Ok("1") {
-            simrack_fixtures::environment_checks()
-        } else {
-            env::check_with(&DesktopEnvRunner, &EnvInputs::from_env(), &MacAccessibility).await
-        };
-
+        let checks = run_env_checks().await;
         let _ = slint::invoke_from_event_loop(move || {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
-            ui.set_env_loading(false);
-            ENV.with(|slot| {
-                if let Some(model) = slot.borrow_mut().as_mut() {
-                    model.update(checks);
+            show_env_screen(&ui, checks);
+        });
+    });
+}
+
+fn show_env_screen(ui: &MainWindow, checks: Vec<EnvCheck>) {
+    ui.set_env_open(true);
+    ui.set_env_loading(false);
+    ENV.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let model = slot.get_or_insert_with(EnvModel::new);
+        model.update(checks);
+    });
+    apply_env_view(ui);
+}
+
+async fn run_env_checks() -> Vec<EnvCheck> {
+    if std::env::var("SIMRACK_FAKE").as_deref() == Ok("1") {
+        return simrack_fixtures::environment_checks();
+    }
+    env::check_with(&DesktopEnvRunner, &EnvInputs::from_env(), &MacAccessibility).await
+}
+
+fn start_onboarding(ui: &MainWindow, handle: &Handle) {
+    // Persist the flag now so a crash or quit during the checks does not run
+    // onboarding again on the next launch.
+    let config = CONFIG.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let config = slot.as_mut()?;
+        config.onboarded = true;
+        Some(config.clone())
+    });
+    if let Some(config) = config {
+        let path = CONFIG_PATH.with(|slot| slot.borrow().clone());
+        let handle = handle.clone();
+        handle.spawn(async move {
+            if let Some(path) = path {
+                if let Err(error) = config.save(&path) {
+                    tracing::warn!(%error, "could not persist the onboarding flag");
                 }
-            });
-            apply_env_view(&ui);
+            }
+        });
+    }
+
+    let weak = ui.as_weak();
+    let handle = handle.clone();
+    handle.spawn(async move {
+        let checks = run_env_checks().await;
+        let required_ready = env::all_required_ready(&checks);
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            match crate::onboarding::route(true, required_ready) {
+                Some(StartScreen::Environment) => show_env_screen(&ui, checks),
+                Some(StartScreen::Main) => {
+                    if STORE_READY.get() {
+                        let count = SIDEBAR.with(|model| model.borrow().total_count());
+                        if count == 0 {
+                            show_toast(
+                                &ui,
+                                "No devices yet".to_string(),
+                                "Create your first simulator with + New device.",
+                                "",
+                            );
+                        }
+                    } else if crate::onboarding::show_first_device_hint(true, required_ready, 0) {
+                        FIRST_DEVICE_HINT.set(true);
+                    }
+                }
+                None => {}
+            }
         });
     });
 }

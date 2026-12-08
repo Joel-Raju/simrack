@@ -26,6 +26,8 @@ pub struct Config {
     pub sdk_path: Option<String>,
     pub confirm_destructive: bool,
     pub reduce_motion: Option<bool>,
+    #[serde(default)]
+    pub onboarded: bool,
     #[serde(default = "simrack_core::location::default_saved_spots")]
     pub saved_spots: Vec<SavedSpot>,
 }
@@ -39,6 +41,7 @@ impl Default for Config {
             sdk_path: None,
             confirm_destructive: true,
             reduce_motion: None,
+            onboarded: false,
             saved_spots: simrack_core::location::default_saved_spots(),
         }
     }
@@ -177,6 +180,7 @@ mod tests {
             sdk_path: Some("/opt/android".to_string()),
             confirm_destructive: false,
             reduce_motion: Some(true),
+            onboarded: true,
             saved_spots: vec![SavedSpot::new("Golden Gate Bridge", 37.8199, -122.4783)],
         };
 
