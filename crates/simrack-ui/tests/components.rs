@@ -166,3 +166,19 @@ fn palette_arrow_navigation_and_enter_choose() {
     assert_eq!(probe.get_chosen_key(), "device:b");
     assert_eq!(probe.get_chosen_count(), 1);
 }
+
+#[test]
+fn main_window_renders_the_console_and_runtime_cards() {
+    i_slint_backend_testing::init_no_event_loop();
+    let ui = simrack_ui::MainWindow::new().unwrap();
+    ui.set_selected_id("android:Pixel_9a".into());
+    ui.set_console_eyebrow("BOOTED · Android 16".into());
+    ui.set_console_name("Pixel 9a".into());
+    ui.set_console_caption("PORTRAIT · LIGHT".into());
+    ui.set_location_enabled(true);
+    ui.set_location_can_clear(false);
+    ui.set_open_url_enabled(true);
+    ui.set_push_visible(true);
+    ui.set_push_enabled(true);
+    ui.show().unwrap();
+}

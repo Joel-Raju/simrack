@@ -33,11 +33,19 @@ export component MainWindow inherits Window {
     in property <[SavedSpotRow]> location-spots: [];
     in property <bool> location-can-clear: true;
     in property <bool> location-enabled: true;
+    in-out property <string> open-url-text: "";
+    in property <bool> open-url-enabled: true;
+    in-out property <string> push-bundle-id: "";
+    in-out property <string> push-payload: "";
+    in property <bool> push-visible: true;
+    in property <bool> push-enabled: true;
     callback location-set(string, string);
     callback location-clear();
     callback location-spot-chosen(string);
     callback location-spot-remove(string);
     callback location-spot-save(string, string, string);
+    callback open-url(string);
+    callback send-push(string, string);
 
     in-out property <string> selected-id: "";
     in-out property <string> search-query: "";
@@ -234,12 +242,20 @@ export component MainWindow inherits Window {
                 saved-spots: root.location-spots;
                 location-can-clear: root.location-can-clear;
                 location-enabled: root.location-enabled;
+                open-url-text <=> root.open-url-text;
+                open-url-enabled: root.open-url-enabled;
+                push-bundle-id <=> root.push-bundle-id;
+                push-payload <=> root.push-payload;
+                push-visible: root.push-visible;
+                push-enabled: root.push-enabled;
                 action(id) => { root.console-action(id); }
                 location-set(lat, lon) => { root.location-set(lat, lon); }
                 location-clear() => { root.location-clear(); }
                 location-spot-chosen(name) => { root.location-spot-chosen(name); }
                 location-spot-remove(name) => { root.location-spot-remove(name); }
                 location-spot-save(name, lat, lon) => { root.location-spot-save(name, lat, lon); }
+                open-url(url) => { root.open-url(url); }
+                send-push(bundle, payload) => { root.send-push(bundle, payload); }
             }
         }
     }

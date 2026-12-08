@@ -400,6 +400,7 @@ impl FakeResponse {
 pub struct FakeRunner {
     responses: Arc<Mutex<BTreeMap<Call, FakeResponse>>>,
     sequences: Arc<Mutex<BTreeMap<Call, VecDeque<FakeResponse>>>>,
+    prefixes: Arc<Mutex<Vec<(Call, FakeResponse)>>>,
     calls: Arc<Mutex<Vec<Call>>>,
     commands: Arc<Mutex<Vec<ToolCommand>>>,
     detached_pid: u32,
@@ -416,6 +417,7 @@ impl FakeRunner {
         Self {
             responses: Arc::new(Mutex::new(BTreeMap::new())),
             sequences: Arc::new(Mutex::new(BTreeMap::new())),
+            prefixes: Arc::new(Mutex::new(Vec::new())),
             calls: Arc::new(Mutex::new(Vec::new())),
             commands: Arc::new(Mutex::new(Vec::new())),
             detached_pid: 4242,
@@ -425,6 +427,15 @@ impl FakeRunner {
     pub fn script(&self, command: ToolCommand, response: FakeResponse) -> &Self {
         if let Ok(mut responses) = self.responses.lock() {
             responses.insert(call_key(&command), response);
+        }
+        self
+    }
+
+    /// Script a response for commands that start with `prefix` (program and
+    /// leading arguments). Useful for commands with a dynamic temp-file path.
+    pub fn script_prefix(&self, prefix: ToolCommand, response: FakeResponse) -> &Self {
+        if let Ok(mut prefixes) = self.prefixes.lock() {
+            prefixes.push((call_key(&prefix), response));
         }
         self
     }
@@ -487,9 +498,19 @@ impl FakeRunner {
             .responses
             .lock()
             .map_err(|_| io_error("FakeRunner lock poisoned"))?;
-        responses
-            .get(key)
-            .cloned()
+        if let Some(response) = responses.get(key) {
+            return Ok(response.clone());
+        }
+        drop(responses);
+
+        let prefixes = self
+            .prefixes
+            .lock()
+            .map_err(|_| io_error("FakeRunner lock poisoned"))?;
+        prefixes
+            .iter()
+            .find(|(prefix, _)| prefix.0 == key.0 && key.1.starts_with(prefix.1.as_slice()))
+            .map(|(_, response)| response.clone())
             .ok_or_else(|| SimError::NotFound(key.0.display().to_string()))
     }
 }

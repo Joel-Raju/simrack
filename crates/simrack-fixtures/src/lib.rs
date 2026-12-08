@@ -253,6 +253,14 @@ impl DeviceProvider for FakeProvider {
         self.require_booted(id, "clearing a location")
     }
 
+    async fn open_url(&self, id: &DeviceId, _url: &str) -> Result<(), SimError> {
+        self.require_booted(id, "opening a URL")
+    }
+
+    async fn push(&self, id: &DeviceId, _bundle_id: &str, _payload: &str) -> Result<(), SimError> {
+        self.require_booted(id, "sending a push")
+    }
+
     async fn create(&self, _options: &CreateOptions) -> Result<DeviceId, SimError> {
         Err(SimError::Unsupported(Capability::Boot))
     }

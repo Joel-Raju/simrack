@@ -13,6 +13,7 @@ use clap::{Parser, Subcommand};
 use serde::Serialize;
 use simrack_core::env::{self, EnvCheck, EnvCommand, EnvInputs, EnvOutput, EnvRunner};
 use simrack_core::location::Location;
+use simrack_core::openurl;
 use simrack_core::record::{self, Recording};
 use simrack_core::rotate::{Rotation, FOCUS_WARNING};
 use simrack_core::screenshot;
@@ -151,6 +152,27 @@ enum Commands {
     Shell {
         /// Device id, UDID/AVD name, exact name, or unique prefix.
         device: String,
+    },
+
+    /// Open a URL on a device.
+    OpenUrl {
+        /// Device id, UDID/AVD name, exact name, or unique prefix.
+        device: String,
+
+        /// URL with an explicit scheme, e.g. https://example.com.
+        url: String,
+    },
+
+    /// Send a push notification payload (iOS).
+    Push {
+        /// Device id, UDID/AVD name, exact name, or unique prefix.
+        device: String,
+
+        /// Target app bundle id.
+        bundle_id: String,
+
+        /// Path to the JSON payload file.
+        payload: PathBuf,
     },
 }
 
@@ -581,6 +603,71 @@ async fn run(cli: Cli) -> Result<(), Failure> {
             RealRunner.exec(tool).map_err(Failure::from_sim)?;
             Ok(())
         }
+
+        Commands::OpenUrl { device, url } => {
+            let id = resolve(devices, device)?;
+            let target = find_device(devices, &id)?;
+            let url = openurl::validate_url(url).map_err(Failure::from_sim)?;
+
+            providers
+                .for_id(&id)
+                .open_url(&id, &url)
+                .await
+                .map_err(Failure::from_sim)?;
+
+            if cli.json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&OpenUrlJson {
+                        ok: true,
+                        id: id.to_string(),
+                        url: url.clone(),
+                    })
+                    .map_err(|error| Failure::error(format!("could not encode JSON: {error}")))?
+                );
+            } else if !cli.quiet {
+                println!("Opened {} on {}", url, target.name);
+            }
+            Ok(())
+        }
+
+        Commands::Push {
+            device,
+            bundle_id,
+            payload,
+        } => {
+            let id = resolve(devices, device)?;
+            let target = find_device(devices, &id)?;
+            let text = std::fs::read_to_string(payload).map_err(|error| {
+                Failure::error(format!(
+                    "could not read payload {}: {error}",
+                    payload.display()
+                ))
+            })?;
+            serde_json::from_str::<serde_json::Value>(&text)
+                .map_err(|error| Failure::error(format!("payload is not valid JSON: {error}")))?;
+
+            providers
+                .for_id(&id)
+                .push(&id, bundle_id, &text)
+                .await
+                .map_err(Failure::from_sim)?;
+
+            if cli.json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&PushJson {
+                        ok: true,
+                        id: id.to_string(),
+                        bundle_id: bundle_id.clone(),
+                    })
+                    .map_err(|error| Failure::error(format!("could not encode JSON: {error}")))?
+                );
+            } else if !cli.quiet {
+                println!("Sent a push to {} on {}", bundle_id, target.name);
+            }
+            Ok(())
+        }
     }
 }
 
@@ -871,6 +958,20 @@ struct LocationJson {
     latitude: f64,
     longitude: f64,
     cleared: bool,
+}
+
+#[derive(Serialize)]
+struct OpenUrlJson {
+    ok: bool,
+    id: String,
+    url: String,
+}
+
+#[derive(Serialize)]
+struct PushJson {
+    ok: bool,
+    id: String,
+    bundle_id: String,
 }
 
 #[derive(Serialize)]

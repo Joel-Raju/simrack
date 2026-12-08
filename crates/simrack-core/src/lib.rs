@@ -7,6 +7,7 @@ mod dispatch;
 mod domain;
 mod error;
 pub mod location;
+pub mod openurl;
 mod provider;
 pub mod record;
 mod refresh;

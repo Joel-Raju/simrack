@@ -64,6 +64,14 @@ or `cleared: true` for clear.
 (`adb -s <serial> shell`). iOS returns `Unsupported` because the simulator
 runtime has no `sh`; use a one-shot `simctl spawn` command instead.
 
+`simrack open-url <device> <url>` opens a URL with an explicit `scheme://`.
+`--json` writes `{ "ok": true, "id": "...", "url": "..." }`.
+
+`simrack push <device> <bundle-id> <payload.json>` sends a push payload (iOS
+only; Android returns `Unsupported`). The JSON is validated and a temporary
+payload file is removed after `simctl push`. `--json` writes
+`{ "ok": true, "id": "...", "bundle_id": "..." }`.
+
 ## `doctor --json`
 
 `simrack doctor --json` writes an array of environment checks:

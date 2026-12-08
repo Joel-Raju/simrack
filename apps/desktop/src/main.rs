@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use simrack_core::location::{Location, SavedSpot};
+use simrack_core::openurl;
 use simrack_core::record::{self, RecordMachine, Recording};
 use simrack_core::rotate::{
     rotation_from_action, Rotation, ACCESSIBILITY_EXPLAINER, FOCUS_WARNING,
@@ -239,6 +240,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 longitude.as_str(),
                 &config_handle,
             );
+        }
+    });
+
+    let weak = ui.as_weak();
+    let action_handle = handle.clone();
+    ui.on_open_url(move |url| {
+        if let Some(ui) = weak.upgrade() {
+            execute_open_url(&ui, url.as_str(), &action_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let action_handle = handle.clone();
+    ui.on_send_push(move |bundle_id, payload| {
+        if let Some(ui) = weak.upgrade() {
+            execute_push(&ui, bundle_id.as_str(), payload.as_str(), &action_handle);
         }
     });
 
@@ -1084,6 +1101,166 @@ fn save_saved_spot(ui: &MainWindow, name: &str, latitude: &str, longitude: &str,
     show_toast(ui, format!("Saved {name}"), "", "");
 }
 
+fn execute_open_url(ui: &MainWindow, url: &str, handle: &Handle) {
+    let Some(device) = selected_device() else {
+        return;
+    };
+    if device.state != DeviceState::Booted {
+        show_toast(
+            ui,
+            "Boot the device before opening a URL".to_string(),
+            "",
+            "",
+        );
+        return;
+    }
+    let url = match openurl::validate_url(url) {
+        Ok(url) => url,
+        Err(error) => {
+            show_toast(
+                ui,
+                error.user_message(),
+                &error.fix_hint().unwrap_or_default(),
+                "",
+            );
+            return;
+        }
+    };
+
+    let id = device.id.clone();
+    let started = ACTIONS.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let controller = slot.as_mut()?;
+        controller.try_start(&id).then_some(())
+    });
+    if started.is_none() {
+        return;
+    }
+    let provider = PROVIDERS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|providers| providers.for_id(&id).clone())
+    });
+    let Some(provider) = provider else {
+        return;
+    };
+
+    CONSOLE.with(|console| console.borrow_mut().set_busy(Some("open-url")));
+    let weak = ui.as_weak();
+    handle.spawn(async move {
+        let result = provider.open_url(&id, &url).await;
+
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                ACTIONS.with(|slot| {
+                    if let Some(controller) = slot.borrow_mut().as_mut() {
+                        controller.finish(&id);
+                    }
+                });
+                CONSOLE.with(|console| console.borrow_mut().set_busy(None));
+                REFRESH.with(|slot| {
+                    if let Some(refresh) = slot.borrow().as_ref() {
+                        refresh.request_refresh();
+                    }
+                });
+
+                match result {
+                    Ok(()) => show_toast(&ui, format!("Opened {url}"), "", ""),
+                    Err(error) => {
+                        let details = match &error {
+                            SimError::NonZeroExit { stderr, .. } => stderr.clone(),
+                            _ => error.to_string(),
+                        };
+                        show_toast(
+                            &ui,
+                            error.user_message(),
+                            &error.fix_hint().unwrap_or_default(),
+                            &details,
+                        );
+                    }
+                }
+            }
+        });
+    });
+}
+
+fn execute_push(ui: &MainWindow, bundle_id: &str, payload: &str, handle: &Handle) {
+    let Some(device) = selected_device() else {
+        return;
+    };
+    if device.state != DeviceState::Booted {
+        show_toast(
+            ui,
+            "Boot the device before sending a push".to_string(),
+            "",
+            "",
+        );
+        return;
+    }
+    if device.platform != Platform::Ios {
+        show_toast(ui, "Push notifications are iOS-only".to_string(), "", "");
+        return;
+    }
+
+    let id = device.id.clone();
+    let bundle_id = bundle_id.trim().to_string();
+    let payload = payload.to_string();
+    let started = ACTIONS.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let controller = slot.as_mut()?;
+        controller.try_start(&id).then_some(())
+    });
+    if started.is_none() {
+        return;
+    }
+    let provider = PROVIDERS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|providers| providers.for_id(&id).clone())
+    });
+    let Some(provider) = provider else {
+        return;
+    };
+
+    CONSOLE.with(|console| console.borrow_mut().set_busy(Some("push")));
+    let weak = ui.as_weak();
+    handle.spawn(async move {
+        let result = provider.push(&id, &bundle_id, &payload).await;
+
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                ACTIONS.with(|slot| {
+                    if let Some(controller) = slot.borrow_mut().as_mut() {
+                        controller.finish(&id);
+                    }
+                });
+                CONSOLE.with(|console| console.borrow_mut().set_busy(None));
+                REFRESH.with(|slot| {
+                    if let Some(refresh) = slot.borrow().as_ref() {
+                        refresh.request_refresh();
+                    }
+                });
+
+                match result {
+                    Ok(()) => show_toast(&ui, format!("Sent a push to {bundle_id}"), "", ""),
+                    Err(error) => {
+                        let details = match &error {
+                            SimError::NonZeroExit { stderr, .. } => stderr.clone(),
+                            _ => error.to_string(),
+                        };
+                        show_toast(
+                            &ui,
+                            error.user_message(),
+                            &error.fix_hint().unwrap_or_default(),
+                            &details,
+                        );
+                    }
+                }
+            }
+        });
+    });
+}
+
 fn open_shell(ui: &MainWindow, device: Device, handle: &Handle) {
     if device.state != DeviceState::Booted {
         show_toast(
@@ -1515,5 +1692,20 @@ fn refresh_console(ui: &MainWindow) {
         selected
             .as_ref()
             .is_some_and(|device| device.platform == Platform::Ios),
+    );
+    let booted = selected
+        .as_ref()
+        .is_some_and(|device| device.state == DeviceState::Booted);
+    ui.set_open_url_enabled(booted);
+    ui.set_push_visible(
+        selected
+            .as_ref()
+            .is_some_and(|device| device.platform == Platform::Ios),
+    );
+    ui.set_push_enabled(
+        booted
+            && selected
+                .as_ref()
+                .is_some_and(|device| device.platform == Platform::Ios),
     );
 }

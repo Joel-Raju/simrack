@@ -18,6 +18,7 @@ pub fn console_capabilities(platform: Platform, ios_rotate: bool) -> CapabilityS
         Capability::Delete,
         Capability::Screenshot,
         Capability::Record,
+        Capability::OpenUrl,
     ]
     .into_iter()
     .collect();
@@ -29,6 +30,10 @@ pub fn console_capabilities(platform: Platform, ios_rotate: bool) -> CapabilityS
     // The iOS runtime has no interactive shell (ADR 0003).
     if platform == Platform::Android {
         capabilities.insert(Capability::OpenShell);
+    }
+    // Push notifications are iOS-only.
+    if platform == Platform::Ios {
+        capabilities.insert(Capability::Push);
     }
     capabilities
 }
@@ -292,6 +297,8 @@ fn busy_label(action: &str) -> &'static str {
         "rotate" => "Rotating…",
         "location" => "Setting location…",
         "shell" => "Opening shell…",
+        "open-url" => "Opening URL…",
+        "push" => "Sending push…",
         "wipe" => "Wiping…",
         "delete" => "Deleting…",
         _ => "Working…",
@@ -443,6 +450,19 @@ mod tests {
             .keys()
             .iter()
             .any(|key| key.id == "rotate" && key.enabled));
+    }
+
+    #[test]
+    fn console_capabilities_include_open_url_and_ios_only_push() {
+        let ios = console_capabilities(Platform::Ios, false);
+        assert!(ios.contains(Capability::OpenUrl));
+        assert!(ios.contains(Capability::Push));
+        assert!(!ios.contains(Capability::OpenShell));
+
+        let android = console_capabilities(Platform::Android, false);
+        assert!(android.contains(Capability::OpenUrl));
+        assert!(!android.contains(Capability::Push));
+        assert!(android.contains(Capability::OpenShell));
     }
 
     #[test]

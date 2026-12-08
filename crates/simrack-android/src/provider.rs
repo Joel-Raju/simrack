@@ -339,6 +339,7 @@ impl DeviceProvider for AndroidProvider {
             Capability::Restart,
             Capability::Wipe,
             Capability::Delete,
+            Capability::OpenUrl,
         ]
         .into_iter()
         .collect();
@@ -586,6 +587,36 @@ impl DeviceProvider for AndroidProvider {
             adb.to_string_lossy().into_owned(),
             ["-s", serial.as_str(), "shell"],
         ))
+    }
+
+    async fn open_url(&self, id: &DeviceId, url: &str) -> Result<(), SimError> {
+        ensure_android(id)?;
+        let adb = self.sdk.require_adb()?;
+        let serial = self
+            .find_running(id.value())
+            .await?
+            .ok_or_else(|| SimError::State("boot the emulator before opening a URL".to_string()))?;
+
+        let output = self
+            .run(
+                adb,
+                &[
+                    "-s",
+                    serial.as_str(),
+                    "shell",
+                    "am",
+                    "start",
+                    "-a",
+                    "android.intent.action.VIEW",
+                    "-d",
+                    url,
+                ],
+            )
+            .await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(())
     }
 
     async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError> {
@@ -1730,6 +1761,56 @@ mod tests {
         assert!(provider
             .capabilities(&booted_device())
             .contains(Capability::OpenShell));
+    }
+
+    #[tokio::test]
+    async fn open_url_uses_am_start_view() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        script_list(
+            &fake,
+            "Pixel_9a\n",
+            "List of devices attached\nemulator-5554\tdevice\n\n",
+        );
+        script_avd_name(&fake, SERIAL, AVD_NAME);
+        fake.script(
+            ToolCommand::new(ADB).args([
+                "-s",
+                SERIAL,
+                "shell",
+                "am",
+                "start",
+                "-a",
+                "android.intent.action.VIEW",
+                "-d",
+                "https://example.com",
+            ]),
+            FakeResponse::ok("Starting: Intent { }\n"),
+        );
+
+        let provider = provider(fake.clone(), &temp);
+        provider
+            .open_url(&android_id(), "https://example.com")
+            .await
+            .unwrap();
+
+        assert_eq!(
+            fake.calls().last().unwrap(),
+            &(
+                PathBuf::from(ADB),
+                vec![
+                    OsString::from("-s"),
+                    OsString::from(SERIAL),
+                    OsString::from("shell"),
+                    OsString::from("am"),
+                    OsString::from("start"),
+                    OsString::from("-a"),
+                    OsString::from("android.intent.action.VIEW"),
+                    OsString::from("-d"),
+                    OsString::from("https://example.com")
+                ]
+            )
+        );
     }
 
     #[ignore = "boots and kills a real emulator; run with just it-android"]

@@ -254,6 +254,65 @@ fn shell_is_unsupported_on_ios() {
 }
 
 #[test]
+fn open_url_json_reports_the_url() {
+    let output =
+        stdout(simrack().args(["open-url", "iPhone 17 Pro", "https://example.com", "--json"]));
+    let value: Value = serde_json::from_str(&output).expect("valid JSON");
+    assert_eq!(value["ok"], true);
+    assert_eq!(value["id"], "ios:123E4567-E89B-12D3-A456-426614174000");
+    assert_eq!(value["url"], "https://example.com");
+}
+
+#[test]
+fn open_url_rejects_a_bare_host() {
+    let output = simrack()
+        .args(["open-url", "iPhone 17 Pro", "example.com"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("scheme"), "{stderr}");
+}
+
+#[test]
+fn push_json_reports_the_bundle() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let payload = temp.path().join("payload.json");
+    std::fs::write(&payload, r#"{"aps":{"alert":"hi"}}"#).unwrap();
+
+    let output = stdout(simrack().args([
+        "push",
+        "iPhone 17 Pro",
+        "com.example.app",
+        payload.to_str().unwrap(),
+        "--json",
+    ]));
+    let value: Value = serde_json::from_str(&output).expect("valid JSON");
+    assert_eq!(value["ok"], true);
+    assert_eq!(value["bundle_id"], "com.example.app");
+}
+
+#[test]
+fn push_rejects_invalid_json() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let payload = temp.path().join("payload.json");
+    std::fs::write(&payload, "{not json").unwrap();
+
+    let output = simrack()
+        .args([
+            "push",
+            "iPhone 17 Pro",
+            "com.example.app",
+            payload.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("not valid JSON"), "{stderr}");
+}
+
+#[test]
 fn lifecycle_json_is_machine_readable() {
     let output = stdout(simrack().args(["boot", "Pixel_9a", "--json"]));
     let value: Value = serde_json::from_str(&output).expect("valid JSON");

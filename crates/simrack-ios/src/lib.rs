@@ -1,7 +1,8 @@
 //! iOS Simulator adapter built on `simctl`.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -41,11 +42,22 @@ pub struct IosDeviceType {
 #[derive(Clone)]
 pub struct IosProvider {
     runner: Arc<dyn ToolRunner>,
+    temp_dir: PathBuf,
 }
 
 impl IosProvider {
     pub fn new(runner: Arc<dyn ToolRunner>) -> Self {
-        Self { runner }
+        Self {
+            runner,
+            temp_dir: std::env::temp_dir(),
+        }
+    }
+
+    /// Use a specific directory for the temporary push payload. Tests use this
+    /// to assert the file is removed on success and failure.
+    pub fn with_temp_dir(mut self, temp_dir: PathBuf) -> Self {
+        self.temp_dir = temp_dir;
+        self
     }
 
     pub async fn runtimes(&self) -> Result<Vec<IosRuntime>, SimError> {
@@ -188,6 +200,8 @@ impl DeviceProvider for IosProvider {
             Capability::Restart,
             Capability::Wipe,
             Capability::Delete,
+            Capability::OpenUrl,
+            Capability::Push,
         ]
         .into_iter()
         .collect()
@@ -388,6 +402,46 @@ impl DeviceProvider for IosProvider {
 
         let output = self
             .execute(simctl(&["location", id.value(), "clear"]))
+            .await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(())
+    }
+
+    async fn open_url(&self, id: &DeviceId, url: &str) -> Result<(), SimError> {
+        ensure_ios(id)?;
+        self.ensure_booted(id).await?;
+
+        let output = self.execute(simctl(&["openurl", id.value(), url])).await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(())
+    }
+
+    async fn push(&self, id: &DeviceId, bundle_id: &str, payload: &str) -> Result<(), SimError> {
+        ensure_ios(id)?;
+        self.ensure_booted(id).await?;
+        if bundle_id.trim().is_empty() {
+            return Err(SimError::InvalidInput(
+                "a bundle id is required for a push notification".to_string(),
+            ));
+        }
+        serde_json::from_str::<serde_json::Value>(payload).map_err(|error| {
+            SimError::InvalidInput(format!("payload is not valid JSON: {error}"))
+        })?;
+
+        // NamedTempFile removes the payload when it drops, including on the
+        // error paths below.
+        let mut file = tempfile::NamedTempFile::new_in(&self.temp_dir)?;
+        file.write_all(payload.as_bytes())?;
+        let path = file.path().to_str().ok_or_else(|| {
+            SimError::InvalidInput("temporary payload path is not UTF-8".to_string())
+        })?;
+
+        let output = self
+            .execute(simctl(&["push", id.value(), bundle_id, path]))
             .await?;
         if !output.success() {
             return Err(nonzero(output));
@@ -1178,6 +1232,115 @@ mod tests {
             fake.calls()[3],
             call("xcrun", &["simctl", "location", IOS_UDID, "clear"])
         );
+    }
+
+    #[tokio::test]
+    async fn open_url_uses_simctl_openurl() {
+        let fake = FakeRunner::new();
+        fake.script(
+            command("devices"),
+            FakeResponse::ok(devices_with_state("Booted")),
+        );
+        fake.script(
+            simctl(&["openurl", IOS_UDID, "https://example.com"]),
+            FakeResponse::ok(""),
+        );
+
+        provider(fake.clone())
+            .open_url(&ios_id(), "https://example.com")
+            .await
+            .unwrap();
+
+        assert_eq!(
+            fake.calls()[1],
+            call(
+                "xcrun",
+                &["simctl", "openurl", IOS_UDID, "https://example.com"]
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn push_writes_and_removes_a_temp_payload() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        fake.script(
+            command("devices"),
+            FakeResponse::ok(devices_with_state("Booted")),
+        );
+        fake.script_prefix(
+            simctl(&["push", IOS_UDID, "com.example.app"]),
+            FakeResponse::ok(""),
+        );
+
+        let provider = provider(fake.clone()).with_temp_dir(temp.path().to_path_buf());
+        provider
+            .push(&ios_id(), "com.example.app", r#"{"aps":{"alert":"hi"}}"#)
+            .await
+            .unwrap();
+
+        let calls = fake.calls();
+        let push = &calls[1];
+        assert_eq!(push.1[0], "simctl");
+        assert_eq!(push.1[1], "push");
+        assert_eq!(push.1[2], IOS_UDID);
+        assert_eq!(push.1[3], "com.example.app");
+        let payload_path = PathBuf::from(&push.1[4]);
+        assert!(
+            !payload_path.exists(),
+            "the temp payload should be removed after success"
+        );
+        assert_eq!(
+            std::fs::read_dir(temp.path()).unwrap().count(),
+            0,
+            "the temp directory should be empty"
+        );
+    }
+
+    #[tokio::test]
+    async fn push_removes_the_temp_payload_on_failure() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        fake.script(
+            command("devices"),
+            FakeResponse::ok(devices_with_state("Booted")),
+        );
+        fake.script_prefix(
+            simctl(&["push", IOS_UDID, "com.example.app"]),
+            FakeResponse::failed(1, "push failed"),
+        );
+
+        let provider = provider(fake.clone()).with_temp_dir(temp.path().to_path_buf());
+        let error = provider
+            .push(&ios_id(), "com.example.app", r#"{"aps":{"alert":"hi"}}"#)
+            .await
+            .unwrap_err();
+        assert!(matches!(error, SimError::NonZeroExit { .. }), "{error:?}");
+
+        let payload_path = PathBuf::from(&fake.calls()[1].1[4]);
+        assert!(
+            !payload_path.exists(),
+            "the temp payload should be removed after failure"
+        );
+        assert_eq!(std::fs::read_dir(temp.path()).unwrap().count(), 0);
+    }
+
+    #[tokio::test]
+    async fn push_rejects_invalid_json_before_running_simctl() {
+        let temp = tempfile::TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        fake.script(
+            command("devices"),
+            FakeResponse::ok(devices_with_state("Booted")),
+        );
+
+        let provider = provider(fake.clone()).with_temp_dir(temp.path().to_path_buf());
+        let error = provider
+            .push(&ios_id(), "com.example.app", "{not json")
+            .await
+            .unwrap_err();
+        assert!(matches!(error, SimError::InvalidInput(_)), "{error:?}");
+        assert_eq!(fake.calls().len(), 1, "only the device list should run");
     }
 
     #[tokio::test]

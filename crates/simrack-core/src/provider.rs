@@ -61,5 +61,13 @@ pub trait DeviceProvider: Send + Sync {
         Err(SimError::Unsupported(crate::domain::Capability::OpenShell))
     }
 
+    async fn open_url(&self, _id: &DeviceId, _url: &str) -> Result<(), SimError> {
+        Err(SimError::Unsupported(crate::domain::Capability::OpenUrl))
+    }
+
+    async fn push(&self, _id: &DeviceId, _bundle_id: &str, _payload: &str) -> Result<(), SimError> {
+        Err(SimError::Unsupported(crate::domain::Capability::Push))
+    }
+
     async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError>;
 }

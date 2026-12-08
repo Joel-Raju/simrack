@@ -1,0 +1,143 @@
+import { Theme } from "theme.slint";
+import { Inset, Pill, Raised } from "components/components.slint";
+import { InsetInput } from "location.slint";
+
+export component OpenUrlCard inherits Rectangle {
+    in-out property <string> url: "";
+    in property <bool> enabled: true;
+    callback open-url(string);
+
+    height: 210px;
+    background: transparent;
+
+    Raised {
+        width: 100%;
+        height: 100%;
+        radius: Theme.radius-card;
+        opacity: root.enabled ? 1 : 0.6;
+    }
+
+    VerticalLayout {
+        padding: Theme.space-20;
+        spacing: Theme.space-12;
+
+        Text {
+            text: "Open URL";
+            color: Theme.text;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-title;
+            font-weight: 700;
+        }
+
+        Text {
+            text: "Open a deep link or web page in the simulated browser.";
+            color: Theme.text-muted;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-body;
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-12;
+
+            InsetInput {
+                horizontal-stretch: 1;
+                label: "URL";
+                text <=> root.url;
+                enabled: root.enabled;
+            }
+
+            Pill {
+                label: "Open URL";
+                enabled: root.enabled;
+                clicked => { root.open-url(root.url); }
+            }
+        }
+    }
+}
+
+export component PushCard inherits Rectangle {
+    in-out property <string> bundle-id: "";
+    in-out property <string> payload: "";
+    in property <bool> enabled: true;
+    callback send-push(string, string);
+
+    height: 400px;
+    background: transparent;
+
+    Raised {
+        width: 100%;
+        height: 100%;
+        radius: Theme.radius-card;
+        opacity: root.enabled ? 1 : 0.6;
+    }
+
+    VerticalLayout {
+        padding: Theme.space-20;
+        spacing: Theme.space-12;
+
+        Text {
+            text: "Push notification";
+            color: Theme.text;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-title;
+            font-weight: 700;
+        }
+
+        Text {
+            text: "Send a JSON payload to an installed app (iOS only).";
+            color: Theme.text-muted;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-body;
+        }
+
+        InsetInput {
+            label: "Bundle ID";
+            text <=> root.bundle-id;
+            enabled: root.enabled;
+        }
+
+        Text {
+            text: "JSON PAYLOAD";
+            color: Theme.text-muted;
+            font-family: Theme.font-mono;
+            font-size: Theme.type-mono-label;
+            letter-spacing: 1px;
+        }
+
+        Rectangle {
+            height: 150px;
+            background: transparent;
+
+            Inset {
+                width: 100%;
+                height: 100%;
+                radius: Theme.radius-field;
+                opacity: root.enabled ? 1 : 0.6;
+            }
+
+            TextInput {
+                x: 16px;
+                y: 12px;
+                width: parent.width - 32px;
+                height: parent.height - 24px;
+                text <=> root.payload;
+                enabled: root.enabled;
+                wrap: word-wrap;
+                color: Theme.text;
+                font-family: Theme.font-mono;
+                font-size: Theme.type-mono-label;
+                vertical-alignment: top;
+                accessible-label: "JSON payload";
+            }
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            Pill {
+                label: "Send push";
+                enabled: root.enabled;
+                clicked => { root.send-push(root.bundle-id, root.payload); }
+            }
+        }
+    }
+}

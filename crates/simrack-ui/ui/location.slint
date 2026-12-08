@@ -2,7 +2,7 @@ import { Theme } from "theme.slint";
 import { SavedSpotRow } from "types.slint";
 import { Inset, Pill, Raised } from "components/components.slint";
 
-component InsetInput inherits Rectangle {
+export component InsetInput inherits Rectangle {
     in property <string> label: "Latitude";
     in-out property <string> text: "";
     in property <bool> enabled: true;

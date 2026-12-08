@@ -2,6 +2,7 @@ import { Theme } from "theme.slint";
 import { ConsoleKey, SavedSpotRow } from "types.slint";
 import { Card, DisplayPanel, Key } from "components/components.slint";
 import { LocationCard } from "location.slint";
+import { OpenUrlCard, PushCard } from "runtime.slint";
 
 export component Console inherits Rectangle {
     in property <[ConsoleKey]> keys: [];
@@ -15,12 +16,20 @@ export component Console inherits Rectangle {
     in property <[SavedSpotRow]> saved-spots: [];
     in property <bool> location-can-clear: true;
     in property <bool> location-enabled: true;
+    in-out property <string> open-url-text: "";
+    in property <bool> open-url-enabled: true;
+    in-out property <string> push-bundle-id: "";
+    in-out property <string> push-payload: "";
+    in property <bool> push-visible: true;
+    in property <bool> push-enabled: true;
     callback action(string);
     callback location-set(string, string);
     callback location-clear();
     callback location-spot-chosen(string);
     callback location-spot-remove(string);
     callback location-spot-save(string, string, string);
+    callback open-url(string);
+    callback send-push(string, string);
 
     background: transparent;
 
@@ -92,6 +101,19 @@ export component Console inherits Rectangle {
                 title: "Appearance";
                 body: "Light / dark and status-bar controls arrive in M4.";
             }
+        }
+
+        OpenUrlCard {
+            url <=> root.open-url-text;
+            enabled: root.open-url-enabled;
+            open-url(url) => { root.open-url(url); }
+        }
+
+        if root.push-visible : PushCard {
+            bundle-id <=> root.push-bundle-id;
+            payload <=> root.push-payload;
+            enabled: root.push-enabled;
+            send-push(bundle, payload) => { root.send-push(bundle, payload); }
         }
     }
 }
