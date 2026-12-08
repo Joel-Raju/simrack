@@ -40,6 +40,12 @@ pub struct IosDeviceType {
     pub name: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IosCatalog {
+    pub device_types: Vec<IosDeviceType>,
+    pub runtimes: Vec<IosRuntime>,
+}
+
 #[derive(Clone)]
 pub struct IosProvider {
     runner: Arc<dyn ToolRunner>,
@@ -71,6 +77,21 @@ impl IosProvider {
         let output = self.run("devicetypes").await?;
         let response: DeviceTypesResponse = parse_output(&output.stdout, "devicetypes")?;
         Ok(response.devicetypes)
+    }
+
+    /// Device types and available runtimes for the create flow.
+    pub async fn catalog(&self) -> Result<IosCatalog, SimError> {
+        let device_types = self.device_types().await?;
+        let runtimes: Vec<IosRuntime> = self
+            .runtimes()
+            .await?
+            .into_iter()
+            .filter(|runtime| runtime.is_available)
+            .collect();
+        Ok(IosCatalog {
+            device_types,
+            runtimes,
+        })
     }
 
     async fn listed_devices(&self) -> Result<DevicesResponse, SimError> {
@@ -1662,6 +1683,44 @@ mod tests {
         assert!(capabilities.contains(Capability::AddMedia));
         assert!(capabilities.contains(Capability::Install));
         assert!(!capabilities.contains(Capability::CameraConfig));
+    }
+
+    #[tokio::test]
+    async fn catalog_reads_device_types_and_available_runtimes() {
+        let fake = FakeRunner::new();
+        fake.script(
+            command("devicetypes"),
+            FakeResponse::ok(DEVICETYPES_TYPICAL),
+        );
+        fake.script(command("runtimes"), FakeResponse::ok(RUNTIMES_TYPICAL));
+
+        let catalog = provider(fake.clone()).catalog().await.unwrap();
+
+        assert_eq!(catalog.device_types.len(), 133);
+        assert_eq!(catalog.runtimes.len(), 1);
+        assert_eq!(catalog.runtimes[0].version, "26.2");
+        assert!(catalog.runtimes.iter().all(|runtime| runtime.is_available));
+        assert_eq!(
+            fake.calls(),
+            vec![
+                call("xcrun", &["simctl", "list", "-j", "devicetypes"]),
+                call("xcrun", &["simctl", "list", "-j", "runtimes"])
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn catalog_handles_empty_runtimes() {
+        let fake = FakeRunner::new();
+        fake.script(
+            command("devicetypes"),
+            FakeResponse::ok(DEVICETYPES_TYPICAL),
+        );
+        fake.script(command("runtimes"), FakeResponse::ok(RUNTIMES_EMPTY));
+
+        let catalog = provider(fake).catalog().await.unwrap();
+        assert!(!catalog.device_types.is_empty());
+        assert!(catalog.runtimes.is_empty());
     }
 
     #[tokio::test]

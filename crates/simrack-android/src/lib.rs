@@ -1,8 +1,13 @@
 //! Android emulator adapter built on `emulator`, `adb`, `avdmanager` and `sdkmanager`.
 
+mod catalog;
 mod config_ini;
 mod provider;
 
+pub use catalog::{
+    abi_for_arch, display_name, host_abi, parse_hardware_profiles, parse_system_images,
+    AndroidCatalog, HardwareProfile, SystemImage,
+};
 pub use config_ini::{CameraMode, CameraPosition, ConfigChange, ConfigIni, HostResources};
 pub use provider::AndroidProvider;
 

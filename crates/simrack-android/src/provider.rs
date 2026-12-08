@@ -18,6 +18,7 @@ use simrack_core::{
 use simrack_proc::{ToolCommand, ToolOutput, ToolRunner};
 use tokio::time::sleep;
 
+use crate::catalog::{AndroidCatalog, HardwareProfile, SystemImage};
 use crate::config_ini::{CameraMode, CameraPosition, ConfigIni};
 use crate::AndroidSdk;
 
@@ -233,6 +234,37 @@ impl AndroidProvider {
             .lock()
             .map(|names| names.contains(name))
             .unwrap_or(false)
+    }
+
+    /// Hardware profiles from `avdmanager list device -c`.
+    pub async fn hardware_profiles(&self) -> Result<Vec<HardwareProfile>, SimError> {
+        let avdmanager = self.sdk.require_avdmanager()?;
+        let output = self.run(avdmanager, &["list", "device", "-c"]).await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(crate::catalog::parse_hardware_profiles(
+            &output.stdout_lossy(),
+        ))
+    }
+
+    /// System images from `sdkmanager --list`.
+    pub async fn system_images(&self) -> Result<Vec<SystemImage>, SimError> {
+        let sdkmanager = self.sdk.require_sdkmanager()?;
+        let output = self.run(sdkmanager, &["--list"]).await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(crate::catalog::parse_system_images(&output.stdout_lossy()))
+    }
+
+    /// Combined catalog for the create flow.
+    pub async fn catalog(&self) -> Result<AndroidCatalog, SimError> {
+        Ok(AndroidCatalog {
+            profiles: self.hardware_profiles().await?,
+            images: self.system_images().await?,
+            host_abi: crate::catalog::host_abi(),
+        })
     }
 }
 
@@ -950,6 +982,7 @@ mod tests {
     const EMULATOR: &str = "/fake/emulator";
     const ADB: &str = "/fake/adb";
     const AVDMANAGER: &str = "/fake/avdmanager";
+    const SDKMANAGER: &str = "/fake/sdkmanager";
     const AVD_NAME: &str = "Pixel_9a";
     const SERIAL: &str = "emulator-5554";
     const IOS_UDID: &str = "123E4567-E89B-12D3-A456-426614174000";
@@ -2305,6 +2338,56 @@ mod tests {
         assert!(capabilities.contains(Capability::AddMedia));
         assert!(capabilities.contains(Capability::Install));
         assert!(capabilities.contains(Capability::CameraConfig));
+    }
+
+    #[tokio::test]
+    async fn catalog_reads_avdmanager_and_sdkmanager() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        fake.script(
+            ToolCommand::new(AVDMANAGER).args(["list", "device", "-c"]),
+            FakeResponse::ok(include_str!(
+                "../tests/fixtures/android/catalog/avdmanager-devices.txt"
+            )),
+        );
+        fake.script(
+            ToolCommand::new(SDKMANAGER).arg("--list"),
+            FakeResponse::ok(include_str!(
+                "../tests/fixtures/android/catalog/sdkmanager-list.txt"
+            )),
+        );
+
+        let mut sdk = sdk();
+        sdk.sdkmanager = Some(PathBuf::from(SDKMANAGER));
+        let provider = AndroidProvider::new(sdk, Arc::new(fake.clone()), temp.path());
+        let catalog = provider.catalog().await.unwrap();
+
+        assert!(catalog
+            .profiles
+            .iter()
+            .any(|profile| profile.id == "pixel_9" && profile.name == "Pixel 9"));
+        assert!(catalog
+            .images
+            .iter()
+            .any(|image| image.installed && image.api == 36));
+        assert_eq!(catalog.host_abi, crate::catalog::host_abi());
+
+        let calls = fake.calls();
+        assert_eq!(
+            calls[0],
+            (
+                PathBuf::from(AVDMANAGER),
+                vec![
+                    OsString::from("list"),
+                    OsString::from("device"),
+                    OsString::from("-c")
+                ]
+            )
+        );
+        assert_eq!(
+            calls[1],
+            (PathBuf::from(SDKMANAGER), vec![OsString::from("--list")])
+        );
     }
 
     #[ignore = "boots and kills a real emulator; run with just it-android"]
