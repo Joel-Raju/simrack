@@ -68,8 +68,9 @@ export component Console inherits Rectangle {
     callback set-camera-mode(string);
 
     background: transparent;
+    height: content.preferred-height;
 
-    VerticalLayout {
+    content := VerticalLayout {
         spacing: Theme.space-22;
 
         DisplayPanel {
