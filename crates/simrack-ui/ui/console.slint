@@ -69,6 +69,7 @@ export component Console inherits Rectangle {
 
     background: transparent;
     out property <length> scroll-height: content.preferred-height;
+    property <length> key-column-width: (root.width - 40px) / 3;
 
     content := VerticalLayout {
         spacing: Theme.space-22;
@@ -150,10 +151,10 @@ export component Console inherits Rectangle {
         }
 
         if root.window-width >= 1080px : HorizontalLayout {
-            spacing: Theme.space-22;
+            spacing: Theme.space-20;
             alignment: start;
             VerticalLayout {
-                horizontal-stretch: 2;
+                width: 2 * root.key-column-width + Theme.space-20;
                 spacing: Theme.space-22;
                 alignment: start;
 
@@ -194,7 +195,7 @@ export component Console inherits Rectangle {
                 }
             }
             VerticalLayout {
-                horizontal-stretch: 1;
+                width: root.key-column-width;
                 spacing: Theme.space-22;
                 alignment: start;
 
