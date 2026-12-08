@@ -37,7 +37,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M4-01 Screenshot (P0 ·HUMAN gate) | done | e31e7a6 | `cargo test screenshot` 10 passed · real iOS + Android screenshots open correctly (human-approved) · `just verify` exit 0 |
 | M4-02 Screen recording (P0 ·HUMAN gate) | done | a438a58 | `cargo test record` 7 passed · real 10 s recordings on iOS + Android play (human-approved) · `just verify` exit 0 |
 | M4-03 Rotate (P0 ·HUMAN gate) | done | ae8ac60 | `cargo test rotate` 15 passed (core 4, iOS 3, Android 4, CLI 3, UI 1) · real Pixel + iPad rotated; right device with two booted (human-approved) · `just verify` exit 0 |
-| M4-04 Location (P0 ·HUMAN gate) | done | — | `cargo test location` 12 passed · real iOS + Android spots reached Maps (human-approved) · toasts now auto-hide after 3 s with a close button · `just verify` exit 0 |
+| M4-04 Location (P0 ·HUMAN gate) | done | d21248a | `cargo test location` 12 passed · real iOS + Android spots reached Maps (human-approved) · toasts now auto-hide after 3 s with a close button · `just verify` exit 0 |
 | M4-05 Open shell (P0) | todo | | |
 | M4-06 Open URL and push (P0) | todo | | |
 | M4-07 Appearance and status bar (P0) | todo | | |
