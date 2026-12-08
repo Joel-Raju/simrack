@@ -42,7 +42,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M4-06 Open URL and push (P0) | done | ebcd12a | `cargo test openurl` 3 + `open_url` 5 + `push` 6 passed (cargo rejects two filters) · real iOS open-url + push worked · `just verify` exit 0 |
 | M4-07 Appearance and status bar (P0 ·HUMAN gate) | done | 6e4ab40 | `cargo test appearance` 12 passed · real iOS dark/status bar + Android dark/airplane toggled (human-approved) · `just verify` exit 0 |
 | M4-08 Media, install, camera config (STRETCH) | done | 720c251 | `cargo test media` 7 + `cargo test install` 3 + `cargo test camera` 2 passed · real iOS `simctl addmedia` · `just verify` exit 0 |
-| M5-01 Catalog of hardware and system images (P0) | done | — | `cargo test -p simrack-android -p simrack-ios catalog` 7 passed · `just verify` exit 0 |
+| M5-01 Catalog of hardware and system images (P0) | done | 61b2307 | `cargo test -p simrack-android -p simrack-ios catalog` 7 passed · `just verify` exit 0 |
 | M5-02 Download manager (P0) | todo | | |
 | M5-03 New device wizard (P0) | todo | | |
 | M5-04 Environment check screen and Accessibility check (P0) | todo | | |
