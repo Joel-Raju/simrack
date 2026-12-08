@@ -18,7 +18,7 @@ use simrack_core::{
 use simrack_proc::{ToolCommand, ToolOutput, ToolRunner};
 use tokio::time::sleep;
 
-use crate::config_ini::ConfigIni;
+use crate::config_ini::{CameraMode, CameraPosition, ConfigIni};
 use crate::AndroidSdk;
 
 const BOOT_TIMEOUT: Duration = Duration::from_secs(120);
@@ -343,6 +343,9 @@ impl DeviceProvider for AndroidProvider {
             Capability::OpenUrl,
             Capability::Appearance,
             Capability::AirplaneMode,
+            Capability::AddMedia,
+            Capability::Install,
+            Capability::CameraConfig,
         ]
         .into_iter()
         .collect();
@@ -725,6 +728,107 @@ impl DeviceProvider for AndroidProvider {
             airplane,
             clean_status_bar: None,
         })
+    }
+
+    async fn add_media(&self, id: &DeviceId, paths: &[PathBuf]) -> Result<(), SimError> {
+        ensure_android(id)?;
+        if paths.is_empty() {
+            return Err(SimError::InvalidInput(
+                "choose at least one media file".to_string(),
+            ));
+        }
+        let adb = self.sdk.require_adb()?;
+        let serial = self
+            .find_running(id.value())
+            .await?
+            .ok_or_else(|| SimError::State("boot the emulator before adding media".to_string()))?;
+
+        for path in paths {
+            let file_name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or_else(|| {
+                    SimError::InvalidInput(format!(
+                        "media path has no file name: {}",
+                        path.display()
+                    ))
+                })?;
+            let remote = format!("/sdcard/Pictures/{file_name}");
+            let local = path
+                .to_str()
+                .ok_or_else(|| SimError::InvalidInput("media path is not UTF-8".to_string()))?;
+
+            let output = self
+                .run(
+                    adb,
+                    &["-s", serial.as_str(), "push", local, remote.as_str()],
+                )
+                .await?;
+            if !output.success() {
+                return Err(nonzero(output));
+            }
+
+            let uri = format!("file://{remote}");
+            let output = self
+                .run(
+                    adb,
+                    &[
+                        "-s",
+                        serial.as_str(),
+                        "shell",
+                        "am",
+                        "broadcast",
+                        "-a",
+                        "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+                        "-d",
+                        uri.as_str(),
+                    ],
+                )
+                .await?;
+            if !output.success() {
+                return Err(nonzero(output));
+            }
+        }
+        Ok(())
+    }
+
+    async fn install(&self, id: &DeviceId, path: &Path) -> Result<(), SimError> {
+        ensure_android(id)?;
+        let adb = self.sdk.require_adb()?;
+        let serial = self.find_running(id.value()).await?.ok_or_else(|| {
+            SimError::State("boot the emulator before installing an app".to_string())
+        })?;
+        let path = path
+            .to_str()
+            .ok_or_else(|| SimError::InvalidInput("app path is not UTF-8".to_string()))?;
+
+        let output = self
+            .run(adb, &["-s", serial.as_str(), "install", "-r", path])
+            .await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(())
+    }
+
+    async fn set_camera_mode(&self, id: &DeviceId, mode: &str) -> Result<(), SimError> {
+        ensure_android(id)?;
+        let mode = CameraMode::parse(mode).ok_or_else(|| {
+            SimError::InvalidInput(format!(
+                "invalid camera mode {mode:?}; use none, emulated, virtualscene or webcam0"
+            ))
+        })?;
+
+        let path = self.avd_home.join(format!("{}.avd/config.ini", id.value()));
+        let mut config = if path.is_file() {
+            ConfigIni::load(&path)?
+        } else {
+            ConfigIni::default()
+        };
+        config.set_camera(CameraPosition::Back, mode);
+        config.set_camera(CameraPosition::Front, mode);
+        config.write_atomic(&path)?;
+        Ok(())
     }
 
     async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError> {
@@ -2062,6 +2166,145 @@ mod tests {
         assert!(capabilities.contains(Capability::Appearance));
         assert!(capabilities.contains(Capability::AirplaneMode));
         assert!(!capabilities.contains(Capability::StatusBar));
+    }
+
+    #[tokio::test]
+    async fn media_push_and_scan_broadcast() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        script_list(
+            &fake,
+            "Pixel_9a\n",
+            "List of devices attached\nemulator-5554\tdevice\n\n",
+        );
+        script_avd_name(&fake, SERIAL, AVD_NAME);
+        fake.script(
+            ToolCommand::new(ADB).args([
+                "-s",
+                SERIAL,
+                "push",
+                "/tmp/a.png",
+                "/sdcard/Pictures/a.png",
+            ]),
+            FakeResponse::ok("1 file pushed\n"),
+        );
+        fake.script(
+            ToolCommand::new(ADB).args([
+                "-s",
+                SERIAL,
+                "shell",
+                "am",
+                "broadcast",
+                "-a",
+                "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+                "-d",
+                "file:///sdcard/Pictures/a.png",
+            ]),
+            FakeResponse::ok("Broadcasting: Intent { }\n"),
+        );
+
+        let provider = provider(fake.clone(), &temp);
+        provider
+            .add_media(&android_id(), &[PathBuf::from("/tmp/a.png")])
+            .await
+            .unwrap();
+
+        let calls = fake.calls();
+        assert_eq!(
+            calls[2],
+            (
+                PathBuf::from(ADB),
+                vec![
+                    OsString::from("-s"),
+                    OsString::from(SERIAL),
+                    OsString::from("push"),
+                    OsString::from("/tmp/a.png"),
+                    OsString::from("/sdcard/Pictures/a.png")
+                ]
+            )
+        );
+        assert_eq!(calls[3].1[2], "shell");
+        assert_eq!(calls[3].1[4], "broadcast");
+        assert_eq!(
+            calls[3].1.last().unwrap(),
+            &OsString::from("file:///sdcard/Pictures/a.png")
+        );
+    }
+
+    #[tokio::test]
+    async fn install_uses_adb_install_r() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        script_list(
+            &fake,
+            "Pixel_9a\n",
+            "List of devices attached\nemulator-5554\tdevice\n\n",
+        );
+        script_avd_name(&fake, SERIAL, AVD_NAME);
+        fake.script(
+            ToolCommand::new(ADB).args(["-s", SERIAL, "install", "-r", "/tmp/app.apk"]),
+            FakeResponse::ok("Success\n"),
+        );
+
+        let provider = provider(fake.clone(), &temp);
+        provider
+            .install(&android_id(), Path::new("/tmp/app.apk"))
+            .await
+            .unwrap();
+
+        assert_eq!(
+            fake.calls()[2],
+            (
+                PathBuf::from(ADB),
+                vec![
+                    OsString::from("-s"),
+                    OsString::from(SERIAL),
+                    OsString::from("install"),
+                    OsString::from("-r"),
+                    OsString::from("/tmp/app.apk")
+                ]
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn camera_config_roundtrip() {
+        let temp = TempDir::new().unwrap();
+        let avd = temp.path().join("Pixel_9a.avd");
+        std::fs::create_dir_all(&avd).unwrap();
+        std::fs::write(
+            avd.join("config.ini"),
+            "hw.camera.back=emulated\nhw.camera.front=none\n",
+        )
+        .unwrap();
+
+        let fake = FakeRunner::new();
+        let provider = provider(fake, &temp);
+        provider
+            .set_camera_mode(&android_id(), "virtualscene")
+            .await
+            .unwrap();
+
+        let config = ConfigIni::load(&avd.join("config.ini")).unwrap();
+        assert_eq!(
+            config.camera(CameraPosition::Back),
+            Some(CameraMode::VirtualScene)
+        );
+        assert_eq!(
+            config.camera(CameraPosition::Front),
+            Some(CameraMode::VirtualScene)
+        );
+    }
+
+    #[test]
+    fn media_capabilities_follow_platform() {
+        let temp = TempDir::new().unwrap();
+        let fake = FakeRunner::new();
+        let provider = provider(fake, &temp);
+        let capabilities = provider.capabilities(&booted_device());
+        assert!(capabilities.contains(Capability::AddMedia));
+        assert!(capabilities.contains(Capability::Install));
+        assert!(capabilities.contains(Capability::CameraConfig));
     }
 
     #[ignore = "boots and kills a real emulator; run with just it-android"]

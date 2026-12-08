@@ -3,6 +3,7 @@ import { ConsoleKey, SavedSpotRow } from "types.slint";
 import { DisplayPanel, Key } from "components/components.slint";
 import { LocationCard } from "location.slint";
 import { OpenUrlCard, PushCard, AppearanceCard } from "runtime.slint";
+import { MediaCard, CameraCard } from "media.slint";
 
 export component Console inherits Rectangle {
     in property <[ConsoleKey]> keys: [];
@@ -28,6 +29,10 @@ export component Console inherits Rectangle {
     in property <bool> airplane-visible: false;
     in property <bool> clean-status-visible: false;
     in property <bool> appearance-enabled: true;
+    in property <bool> media-enabled: true;
+    in property <bool> camera-visible: false;
+    in property <bool> camera-enabled: false;
+    in-out property <string> camera-mode: "emulated";
     callback action(string);
     callback location-set(string, string);
     callback location-clear();
@@ -39,6 +44,8 @@ export component Console inherits Rectangle {
     callback set-dark-mode(bool);
     callback set-airplane-mode(bool);
     callback set-clean-status-bar(bool);
+    callback choose-file();
+    callback set-camera-mode(string);
 
     background: transparent;
 
@@ -125,6 +132,17 @@ export component Console inherits Rectangle {
                 set-airplane-mode(value) => { root.set-airplane-mode(value); }
                 set-clean-status-bar(value) => { root.set-clean-status-bar(value); }
             }
+        }
+
+        MediaCard {
+            enabled: root.media-enabled;
+            choose-file() => { root.choose-file(); }
+        }
+
+        if root.camera-visible : CameraCard {
+            mode <=> root.camera-mode;
+            enabled: root.camera-enabled;
+            set-camera-mode(mode) => { root.set-camera-mode(mode); }
         }
 
         OpenUrlCard {

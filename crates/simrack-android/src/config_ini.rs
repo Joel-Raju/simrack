@@ -67,7 +67,7 @@ impl CameraMode {
         }
     }
 
-    fn parse(value: &str) -> Option<Self> {
+    pub fn parse(value: &str) -> Option<Self> {
         match value.trim() {
             "none" => Some(Self::None),
             "emulated" => Some(Self::Emulated),

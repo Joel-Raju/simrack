@@ -1,6 +1,6 @@
 //! The provider contract implemented by the iOS and Android adapters.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
 
@@ -91,6 +91,21 @@ pub trait DeviceProvider: Send + Sync {
     /// Read the controls the platform can report. The default reports nothing.
     async fn runtime_controls(&self, _id: &DeviceId) -> Result<RuntimeControls, SimError> {
         Ok(RuntimeControls::default())
+    }
+
+    async fn add_media(&self, _id: &DeviceId, _paths: &[PathBuf]) -> Result<(), SimError> {
+        Err(SimError::Unsupported(crate::domain::Capability::AddMedia))
+    }
+
+    async fn install(&self, _id: &DeviceId, _path: &Path) -> Result<(), SimError> {
+        Err(SimError::Unsupported(crate::domain::Capability::Install))
+    }
+
+    /// Android camera mode: none, emulated, virtualscene or webcam0.
+    async fn set_camera_mode(&self, _id: &DeviceId, _mode: &str) -> Result<(), SimError> {
+        Err(SimError::Unsupported(
+            crate::domain::Capability::CameraConfig,
+        ))
     }
 
     async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError>;

@@ -1,7 +1,7 @@
 //! Fixture-backed providers and environment rows used by `SIMRACK_FAKE=1`
 //! (tests, `just fake`, and perf runs).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -275,6 +275,18 @@ impl DeviceProvider for FakeProvider {
 
     async fn set_clean_status_bar(&self, id: &DeviceId, _enabled: bool) -> Result<(), SimError> {
         self.require_booted(id, "changing the status bar")
+    }
+
+    async fn add_media(&self, id: &DeviceId, _paths: &[PathBuf]) -> Result<(), SimError> {
+        self.require_booted(id, "adding media")
+    }
+
+    async fn install(&self, id: &DeviceId, _path: &Path) -> Result<(), SimError> {
+        self.require_booted(id, "installing an app")
+    }
+
+    async fn set_camera_mode(&self, id: &DeviceId, _mode: &str) -> Result<(), SimError> {
+        self.require_booted(id, "changing the camera mode")
     }
 
     async fn create(&self, _options: &CreateOptions) -> Result<DeviceId, SimError> {

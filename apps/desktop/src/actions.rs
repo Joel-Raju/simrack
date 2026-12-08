@@ -74,6 +74,13 @@ pub fn command_for_action(id: &DeviceId, action: &str) -> Option<Command> {
             id,
             options: BootOptions::default(),
         }),
+        "cold-boot" => Some(Command::Boot {
+            id,
+            options: BootOptions {
+                cold: true,
+                ..BootOptions::default()
+            },
+        }),
         "shutdown" => Some(Command::Shutdown { id }),
         "restart" => Some(Command::Restart {
             id,
@@ -232,11 +239,20 @@ mod tests {
 
     #[test]
     fn actions_only_map_lifecycle_ids() {
-        for action in ["boot", "shutdown", "restart", "wipe", "delete"] {
+        for action in ["boot", "cold-boot", "shutdown", "restart", "wipe", "delete"] {
             assert!(command_for_action(&ios_id(), action).is_some(), "{action}");
         }
         for action in ["screenshot", "record", "rotate"] {
             assert!(command_for_action(&ios_id(), action).is_none(), "{action}");
+        }
+    }
+
+    #[test]
+    fn cold_boot_sets_the_cold_flag() {
+        let command = command_for_action(&ios_id(), "cold-boot").expect("cold boot command");
+        match command {
+            Command::Boot { options, .. } => assert!(options.cold),
+            other => panic!("expected Boot, got {other:?}"),
         }
     }
 }

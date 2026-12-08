@@ -45,6 +45,10 @@ export component MainWindow inherits Window {
     in property <bool> airplane-visible: false;
     in property <bool> clean-status-visible: false;
     in property <bool> appearance-enabled: true;
+    in property <bool> media-enabled: true;
+    in property <bool> camera-visible: false;
+    in property <bool> camera-enabled: false;
+    in-out property <string> camera-mode: "emulated";
     callback location-set(string, string);
     callback location-clear();
     callback location-spot-chosen(string);
@@ -55,6 +59,8 @@ export component MainWindow inherits Window {
     callback set-dark-mode(bool);
     callback set-airplane-mode(bool);
     callback set-clean-status-bar(bool);
+    callback choose-file();
+    callback set-camera-mode(string);
 
     in-out property <string> selected-id: "";
     in-out property <string> search-query: "";
@@ -263,6 +269,10 @@ export component MainWindow inherits Window {
                 airplane-visible: root.airplane-visible;
                 clean-status-visible: root.clean-status-visible;
                 appearance-enabled: root.appearance-enabled;
+                media-enabled: root.media-enabled;
+                camera-visible: root.camera-visible;
+                camera-enabled: root.camera-enabled;
+                camera-mode <=> root.camera-mode;
                 action(id) => { root.console-action(id); }
                 location-set(lat, lon) => { root.location-set(lat, lon); }
                 location-clear() => { root.location-clear(); }
@@ -274,6 +284,8 @@ export component MainWindow inherits Window {
                 set-dark-mode(value) => { root.set-dark-mode(value); }
                 set-airplane-mode(value) => { root.set-airplane-mode(value); }
                 set-clean-status-bar(value) => { root.set-clean-status-bar(value); }
+                choose-file() => { root.choose-file(); }
+                set-camera-mode(mode) => { root.set-camera-mode(mode); }
             }
         }
     }

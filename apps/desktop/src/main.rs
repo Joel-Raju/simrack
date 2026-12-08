@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use simrack_core::appearance::{Appearance, RuntimeControls};
 use simrack_core::location::{Location, SavedSpot};
+use simrack_core::media::{self, FileKind};
 use simrack_core::openurl;
 use simrack_core::record::{self, RecordMachine, Recording};
 use simrack_core::rotate::{
@@ -52,6 +53,7 @@ thread_local! {
     static CONFIG_PATH: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
     static RUNTIME_STATE: RefCell<HashMap<DeviceId, RuntimeControls>> =
         RefCell::new(HashMap::new());
+    static CAMERA_STATE: RefCell<HashMap<DeviceId, String>> = RefCell::new(HashMap::new());
 }
 
 enum DialogIntent {
@@ -290,6 +292,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_set_clean_status_bar(move |enabled| {
         if let Some(ui) = weak.upgrade() {
             execute_clean_status_bar(&ui, enabled, &action_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let action_handle = handle.clone();
+    ui.on_choose_file(move || {
+        if let Some(ui) = weak.upgrade() {
+            execute_choose_file(&ui, &action_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let action_handle = handle.clone();
+    ui.on_set_camera_mode(move |mode| {
+        if let Some(ui) = weak.upgrade() {
+            execute_camera_mode(&ui, mode.as_str(), &action_handle);
         }
     });
 
@@ -1425,6 +1443,189 @@ fn apply_runtime_controls(ui: &MainWindow, controls: &RuntimeControls) {
     }
 }
 
+fn execute_choose_file(ui: &MainWindow, handle: &Handle) {
+    let Some(device) = selected_device() else {
+        return;
+    };
+    if device.state != DeviceState::Booted {
+        show_toast(
+            ui,
+            "Boot the device before adding a file".to_string(),
+            "",
+            "",
+        );
+        return;
+    }
+
+    let id = device.id.clone();
+    let platform = device.platform;
+    let provider = PROVIDERS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|providers| providers.for_id(&id).clone())
+    });
+    let Some(provider) = provider else {
+        return;
+    };
+
+    let weak = ui.as_weak();
+    handle.spawn(async move {
+        let picked = RealRunner
+            .run(ToolCommand::new("osascript").args([
+                "-e",
+                "POSIX path of (choose file with prompt \"Choose an image, video, .app or .apk\")",
+            ]))
+            .await;
+        let path = match picked {
+            Ok(output) if output.success() => PathBuf::from(output.stdout_lossy().trim()),
+            _ => return,
+        };
+        if path.as_os_str().is_empty() {
+            return;
+        }
+
+        let kind = match media::classify(&path) {
+            Ok(kind) => kind,
+            Err(error) => {
+                let message = error.user_message();
+                let fix = error.fix_hint().unwrap_or_default();
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(ui) = weak.upgrade() {
+                        show_toast(&ui, message, &fix, "");
+                    }
+                });
+                return;
+            }
+        };
+
+        let started = ACTIONS.with(|slot| {
+            let mut slot = slot.borrow_mut();
+            let controller = slot.as_mut()?;
+            controller.try_start(&id).then_some(())
+        });
+        if started.is_none() {
+            return;
+        }
+
+        CONSOLE.with(|console| console.borrow_mut().set_busy(Some("media")));
+        let result = match (platform, kind) {
+            (Platform::Ios, FileKind::Media) => {
+                provider.add_media(&id, std::slice::from_ref(&path)).await
+            }
+            (Platform::Ios, FileKind::IosApp) => provider.install(&id, &path).await,
+            (Platform::Android, FileKind::Media) => {
+                provider.add_media(&id, std::slice::from_ref(&path)).await
+            }
+            (Platform::Android, FileKind::AndroidApp) => provider.install(&id, &path).await,
+            (Platform::Ios, FileKind::AndroidApp) => Err(SimError::InvalidInput(
+                ".apk cannot be installed on an iOS simulator".to_string(),
+            )),
+            (Platform::Android, FileKind::IosApp) => Err(SimError::InvalidInput(
+                ".app cannot be installed on an Android emulator".to_string(),
+            )),
+        };
+        let file_name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("file")
+            .to_string();
+
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                ACTIONS.with(|slot| {
+                    if let Some(controller) = slot.borrow_mut().as_mut() {
+                        controller.finish(&id);
+                    }
+                });
+                CONSOLE.with(|console| console.borrow_mut().set_busy(None));
+                match result {
+                    Ok(()) => {
+                        let verb = if kind == FileKind::Media {
+                            "Added"
+                        } else {
+                            "Installed"
+                        };
+                        show_toast(&ui, format!("{verb} {file_name}"), "", "");
+                    }
+                    Err(error) => {
+                        let details = match &error {
+                            SimError::NonZeroExit { stderr, .. } => stderr.clone(),
+                            _ => error.to_string(),
+                        };
+                        show_toast(
+                            &ui,
+                            error.user_message(),
+                            &error.fix_hint().unwrap_or_default(),
+                            &details,
+                        );
+                    }
+                }
+            }
+        });
+    });
+}
+
+fn execute_camera_mode(ui: &MainWindow, mode: &str, handle: &Handle) {
+    let Some(device) = selected_device() else {
+        return;
+    };
+    if device.platform != Platform::Android {
+        show_toast(ui, "Camera mode is Android-only".to_string(), "", "");
+        return;
+    }
+
+    let id = device.id.clone();
+    let previous = CAMERA_STATE.with(|map| {
+        map.borrow()
+            .get(&id)
+            .cloned()
+            .unwrap_or_else(|| "emulated".to_string())
+    });
+    let mode = mode.to_string();
+    ui.set_camera_mode(mode.clone().into());
+
+    let provider = PROVIDERS.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|providers| providers.for_id(&id).clone())
+    });
+    let Some(provider) = provider else {
+        return;
+    };
+
+    let weak = ui.as_weak();
+    handle.spawn(async move {
+        let result = provider.set_camera_mode(&id, &mode).await;
+
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(ui) = weak.upgrade() {
+                match result {
+                    Ok(()) => {
+                        CAMERA_STATE.with(|map| {
+                            map.borrow_mut().insert(id.clone(), mode.clone());
+                        });
+                        show_toast(
+                            &ui,
+                            format!("Camera mode set to {mode}"),
+                            "Cold boot the device to apply.",
+                            "",
+                        );
+                    }
+                    Err(error) => {
+                        ui.set_camera_mode(previous.into());
+                        show_toast(
+                            &ui,
+                            error.user_message(),
+                            &error.fix_hint().unwrap_or_default(),
+                            "",
+                        );
+                    }
+                }
+            }
+        });
+    });
+}
+
 fn execute_open_url(ui: &MainWindow, url: &str, handle: &Handle) {
     let Some(device) = selected_device() else {
         return;
@@ -2049,4 +2250,12 @@ fn refresh_console(ui: &MainWindow) {
     ui.set_appearance_enabled(booted);
     ui.set_airplane_visible(android);
     ui.set_clean_status_visible(ios);
+    ui.set_media_enabled(booted);
+    ui.set_camera_visible(android);
+    ui.set_camera_enabled(android);
+    let camera_mode = selected
+        .as_ref()
+        .and_then(|device| CAMERA_STATE.with(|map| map.borrow().get(&device.id).cloned()))
+        .unwrap_or_else(|| "emulated".to_string());
+    ui.set_camera_mode(camera_mode.into());
 }

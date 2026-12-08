@@ -1,0 +1,120 @@
+import { Theme } from "theme.slint";
+import { Pill, Raised } from "components/components.slint";
+
+export component MediaCard inherits Rectangle {
+    in property <bool> enabled: true;
+    callback choose-file();
+
+    height: 190px;
+    background: transparent;
+
+    Raised {
+        width: 100%;
+        height: 100%;
+        radius: Theme.radius-card;
+        opacity: root.enabled ? 1 : 0.6;
+    }
+
+    VerticalLayout {
+        padding: Theme.space-20;
+        spacing: Theme.space-12;
+
+        Text {
+            text: "Media & apps";
+            color: Theme.text;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-title;
+            font-weight: 700;
+        }
+
+        Text {
+            text: "Add an image or video, or install an iOS .app / Android .apk.";
+            color: Theme.text-muted;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-body;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            Pill {
+                label: "Choose file…";
+                enabled: root.enabled;
+                clicked => { root.choose-file(); }
+            }
+        }
+    }
+}
+
+export component CameraCard inherits Rectangle {
+    in-out property <string> mode: "emulated";
+    in property <bool> enabled: true;
+    callback set-camera-mode(string);
+
+    height: 255px;
+    background: transparent;
+
+    Raised {
+        width: 100%;
+        height: 100%;
+        radius: Theme.radius-card;
+        opacity: root.enabled ? 1 : 0.6;
+    }
+
+    VerticalLayout {
+        padding: Theme.space-20;
+        spacing: Theme.space-12;
+
+        Text {
+            text: "Camera";
+            color: Theme.text;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-title;
+            font-weight: 700;
+        }
+
+        Text {
+            text: "Android emulator camera. Applies on the next cold boot.";
+            color: Theme.text-muted;
+            font-family: Theme.font-ui;
+            font-size: Theme.type-body;
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-8;
+
+            Pill {
+                label: "None";
+                selected: root.mode == "none";
+                enabled: root.enabled;
+                clicked => { root.set-camera-mode("none"); }
+            }
+            Pill {
+                label: "Emulated";
+                selected: root.mode == "emulated";
+                enabled: root.enabled;
+                clicked => { root.set-camera-mode("emulated"); }
+            }
+            Pill {
+                label: "Virtual scene";
+                selected: root.mode == "virtualscene";
+                enabled: root.enabled;
+                clicked => { root.set-camera-mode("virtualscene"); }
+            }
+            Pill {
+                label: "Webcam";
+                selected: root.mode == "webcam0";
+                enabled: root.enabled;
+                clicked => { root.set-camera-mode("webcam0"); }
+            }
+        }
+
+        Text {
+            text: "Use the command palette → Cold boot to apply.";
+            color: Theme.text-muted;
+            font-family: Theme.font-mono;
+            font-size: Theme.type-mono-label;
+            wrap: word-wrap;
+        }
+    }
+}

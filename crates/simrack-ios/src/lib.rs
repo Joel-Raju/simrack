@@ -205,6 +205,8 @@ impl DeviceProvider for IosProvider {
             Capability::Push,
             Capability::Appearance,
             Capability::StatusBar,
+            Capability::AddMedia,
+            Capability::Install,
         ]
         .into_iter()
         .collect()
@@ -533,6 +535,43 @@ impl DeviceProvider for IosProvider {
             airplane: None,
             clean_status_bar,
         })
+    }
+
+    async fn add_media(&self, id: &DeviceId, paths: &[PathBuf]) -> Result<(), SimError> {
+        ensure_ios(id)?;
+        self.ensure_booted(id).await?;
+        if paths.is_empty() {
+            return Err(SimError::InvalidInput(
+                "choose at least one media file".to_string(),
+            ));
+        }
+
+        let mut command = simctl(&["addmedia", id.value()]);
+        for path in paths {
+            let path = path
+                .to_str()
+                .ok_or_else(|| SimError::InvalidInput("media path is not UTF-8".to_string()))?;
+            command = command.arg(path);
+        }
+        let output = self.execute(command).await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(())
+    }
+
+    async fn install(&self, id: &DeviceId, path: &Path) -> Result<(), SimError> {
+        ensure_ios(id)?;
+        self.ensure_booted(id).await?;
+        let path = path
+            .to_str()
+            .ok_or_else(|| SimError::InvalidInput("app path is not UTF-8".to_string()))?;
+
+        let output = self.execute(simctl(&["install", id.value(), path])).await?;
+        if !output.success() {
+            return Err(nonzero(output));
+        }
+        Ok(())
     }
 
     async fn create(&self, options: &CreateOptions) -> Result<DeviceId, SimError> {
@@ -1563,6 +1602,66 @@ mod tests {
         assert!(capabilities.contains(Capability::Appearance));
         assert!(capabilities.contains(Capability::StatusBar));
         assert!(!capabilities.contains(Capability::AirplaneMode));
+    }
+
+    #[tokio::test]
+    async fn media_add_uses_simctl_addmedia() {
+        let fake = FakeRunner::new();
+        fake.script(
+            command("devices"),
+            FakeResponse::ok(devices_with_state("Booted")),
+        );
+        fake.script(
+            simctl(&["addmedia", IOS_UDID, "/tmp/a.png", "/tmp/b.mov"]),
+            FakeResponse::ok(""),
+        );
+
+        provider(fake.clone())
+            .add_media(
+                &ios_id(),
+                &[PathBuf::from("/tmp/a.png"), PathBuf::from("/tmp/b.mov")],
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(
+            fake.calls()[1],
+            call(
+                "xcrun",
+                &["simctl", "addmedia", IOS_UDID, "/tmp/a.png", "/tmp/b.mov"]
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn install_uses_simctl_install() {
+        let fake = FakeRunner::new();
+        fake.script(
+            command("devices"),
+            FakeResponse::ok(devices_with_state("Booted")),
+        );
+        fake.script(
+            simctl(&["install", IOS_UDID, "/tmp/My.app"]),
+            FakeResponse::ok(""),
+        );
+
+        provider(fake.clone())
+            .install(&ios_id(), Path::new("/tmp/My.app"))
+            .await
+            .unwrap();
+
+        assert_eq!(
+            fake.calls()[1],
+            call("xcrun", &["simctl", "install", IOS_UDID, "/tmp/My.app"])
+        );
+    }
+
+    #[test]
+    fn media_capabilities_follow_platform() {
+        let capabilities = provider(FakeRunner::new()).capabilities(&booted_device("iPad"));
+        assert!(capabilities.contains(Capability::AddMedia));
+        assert!(capabilities.contains(Capability::Install));
+        assert!(!capabilities.contains(Capability::CameraConfig));
     }
 
     #[tokio::test]

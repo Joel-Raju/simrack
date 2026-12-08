@@ -20,6 +20,8 @@ pub fn console_capabilities(platform: Platform, ios_rotate: bool) -> CapabilityS
         Capability::Record,
         Capability::OpenUrl,
         Capability::Appearance,
+        Capability::AddMedia,
+        Capability::Install,
     ]
     .into_iter()
     .collect();
@@ -32,6 +34,7 @@ pub fn console_capabilities(platform: Platform, ios_rotate: bool) -> CapabilityS
     if platform == Platform::Android {
         capabilities.insert(Capability::OpenShell);
         capabilities.insert(Capability::AirplaneMode);
+        capabilities.insert(Capability::CameraConfig);
     }
     // Push notifications and clean status bars are iOS-only.
     if platform == Platform::Ios {
@@ -479,6 +482,19 @@ mod tests {
         assert!(android.contains(Capability::Appearance));
         assert!(android.contains(Capability::AirplaneMode));
         assert!(!android.contains(Capability::StatusBar));
+    }
+
+    #[test]
+    fn console_capabilities_include_media_and_android_camera() {
+        let ios = console_capabilities(Platform::Ios, false);
+        assert!(ios.contains(Capability::AddMedia));
+        assert!(ios.contains(Capability::Install));
+        assert!(!ios.contains(Capability::CameraConfig));
+
+        let android = console_capabilities(Platform::Android, false);
+        assert!(android.contains(Capability::AddMedia));
+        assert!(android.contains(Capability::Install));
+        assert!(android.contains(Capability::CameraConfig));
     }
 
     #[test]

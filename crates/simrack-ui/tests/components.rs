@@ -186,5 +186,9 @@ fn main_window_renders_the_console_and_runtime_cards() {
     ui.set_appearance_dark(true);
     ui.set_airplane_mode(false);
     ui.set_clean_status_bar(true);
+    ui.set_media_enabled(true);
+    ui.set_camera_visible(true);
+    ui.set_camera_enabled(true);
+    ui.set_camera_mode("virtualscene".into());
     ui.show().unwrap();
 }

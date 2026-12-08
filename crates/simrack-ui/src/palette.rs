@@ -305,6 +305,11 @@ const ACTIONS: &[Action] = &[
         capability: Capability::Boot,
     },
     Action {
+        id: "cold-boot",
+        label: "Cold boot",
+        capability: Capability::Boot,
+    },
+    Action {
         id: "shutdown",
         label: "Shut down",
         capability: Capability::Shutdown,
