@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=SimRack
+GenericName=iOS Simulator and Android Emulator Manager
+Comment=Create and control iOS Simulators and Android emulators
+Exec=simrack-desktop %U
+Icon=simrack
+Terminal=false
+Categories=Development;Utility;
+Keywords=simulator;emulator;ios;android;
+StartupWMClass=SimRack

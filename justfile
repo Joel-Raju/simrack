@@ -18,14 +18,21 @@ deny:
 
 verify: fmt-check lint test deny
 
-run:
-    cargo run -p simrack-desktop
+bundle:
+    cargo build -p simrack-desktop
+    ./scripts/macos/bundle.sh debug
+
+run: bundle
+    "target/debug/SimRack.app/Contents/MacOS/simrack-desktop"
+
+app: bundle
+    open "target/debug/SimRack.app"
 
 cli *args:
     cargo run -p simrack-cli -- {{args}}
 
-fake:
-    SIMRACK_FAKE=1 cargo run -p simrack-desktop
+fake: bundle
+    SIMRACK_FAKE=1 "target/debug/SimRack.app/Contents/MacOS/simrack-desktop"
 
 perf:
     ./scripts/perf/run.sh
