@@ -18,6 +18,29 @@ pub enum CheckStatus {
     Warning,
 }
 
+/// The macOS Accessibility permission. Kept as a value so the shared checks
+/// stay independent of AppKit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccessibilityStatus {
+    Trusted,
+    NotTrusted,
+    Unknown,
+}
+
+/// Injected so the Env screen can pass `AXIsProcessTrusted` and tests can use
+/// a fixed value.
+pub trait AccessibilityProbe: Send + Sync {
+    fn status(&self) -> AccessibilityStatus;
+}
+
+pub struct UnknownAccessibility;
+
+impl AccessibilityProbe for UnknownAccessibility {
+    fn status(&self) -> AccessibilityStatus {
+        AccessibilityStatus::Unknown
+    }
+}
+
 impl CheckStatus {
     pub fn as_str(self) -> &'static str {
         match self {
@@ -138,6 +161,15 @@ impl EnvInputs {
 
 /// Run every check once. The order is stable and matches the doctor table.
 pub async fn check(runner: &dyn EnvRunner, inputs: &EnvInputs) -> Vec<EnvCheck> {
+    check_with(runner, inputs, &UnknownAccessibility).await
+}
+
+/// Run every check with an injected Accessibility probe.
+pub async fn check_with(
+    runner: &dyn EnvRunner,
+    inputs: &EnvInputs,
+    accessibility: &dyn AccessibilityProbe,
+) -> Vec<EnvCheck> {
     let android = discover_android(inputs);
 
     vec![
@@ -148,7 +180,7 @@ pub async fn check(runner: &dyn EnvRunner, inputs: &EnvInputs) -> Vec<EnvCheck> 
         android_emulator(&android),
         android_platform_tools(&android),
         java(runner, &android).await,
-        accessibility(),
+        accessibility_check(accessibility.status()),
     ]
 }
 
@@ -322,7 +354,7 @@ async fn java(runner: &dyn EnvRunner, android: &AndroidPaths) -> EnvCheck {
             "java",
             "Java (17+)",
             "Java was not found.",
-            "Install JDK 17+ (for example Temurin or Homebrew openjdk) and set JAVA_HOME.",
+            "Install JDK 17+ with `brew install openjdk@21` and set JAVA_HOME.",
         );
     };
 
@@ -348,27 +380,42 @@ async fn java(runner: &dyn EnvRunner, android: &AndroidPaths) -> EnvCheck {
             "java",
             "Java (17+)",
             format!("Java {major} is too old; 17 or newer is required."),
-            "Install JDK 17+ and set JAVA_HOME.",
+            "Install JDK 17+ with `brew install openjdk@21` and set JAVA_HOME.",
         ),
         None => warning(
             "java",
             "Java (17+)",
             format!("Could not parse the Java version: {first_line}"),
-            "Install JDK 17+ and set JAVA_HOME.",
+            "Install JDK 17+ with `brew install openjdk@21` and set JAVA_HOME.",
         ),
     }
 }
 
-fn accessibility() -> EnvCheck {
+fn accessibility_check(status: AccessibilityStatus) -> EnvCheck {
+    let (detail, fix) = match status {
+        AccessibilityStatus::Trusted => ("Accessibility access is granted.".to_string(), None),
+        AccessibilityStatus::NotTrusted => (
+            "Accessibility access is not granted; iOS Rotate needs it.".to_string(),
+            Some(
+                "Open System Settings ▸ Privacy & Security ▸ Accessibility and enable SimRack."
+                    .to_string(),
+            ),
+        ),
+        AccessibilityStatus::Unknown => (
+            "Accessibility access could not be determined.".to_string(),
+            Some(
+                "Open System Settings ▸ Privacy & Security ▸ Accessibility and enable SimRack."
+                    .to_string(),
+            ),
+        ),
+    };
+
     EnvCheck::new(
         "accessibility",
         "Accessibility access",
         CheckStatus::Optional,
-        "Unknown (not checked until M5-04).",
-        Some(
-            "Grant SimRack Accessibility access in System Settings ▸ Privacy & Security ▸ Accessibility when prompted."
-                .to_string(),
-        ),
+        detail,
+        fix,
     )
 }
 
@@ -712,6 +759,51 @@ mod tests {
         );
         let checks = check(&runner, &world.inputs).await;
         assert_eq!(status(&checks, "java"), &CheckStatus::Warning);
+    }
+
+    #[tokio::test]
+    async fn env_accessibility_uses_the_injected_probe() {
+        struct Fixed(AccessibilityStatus);
+        impl AccessibilityProbe for Fixed {
+            fn status(&self) -> AccessibilityStatus {
+                self.0
+            }
+        }
+
+        let world = world();
+        let trusted = check_with(
+            &world.runner,
+            &world.inputs,
+            &Fixed(AccessibilityStatus::Trusted),
+        )
+        .await;
+        let row = trusted
+            .iter()
+            .find(|check| check.id == "accessibility")
+            .unwrap();
+        assert_eq!(row.status, CheckStatus::Optional);
+        assert!(row.detail.contains("granted"));
+        assert_eq!(row.fix, None);
+
+        let denied = check_with(
+            &world.runner,
+            &world.inputs,
+            &Fixed(AccessibilityStatus::NotTrusted),
+        )
+        .await;
+        let row = denied
+            .iter()
+            .find(|check| check.id == "accessibility")
+            .unwrap();
+        assert!(row.detail.contains("not granted"));
+        assert!(row.fix.is_some());
+
+        let unknown = check(&world.runner, &world.inputs).await;
+        let row = unknown
+            .iter()
+            .find(|check| check.id == "accessibility")
+            .unwrap();
+        assert!(row.detail.contains("could not be determined"));
     }
 
     #[tokio::test]

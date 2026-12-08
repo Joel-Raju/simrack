@@ -132,7 +132,8 @@ impl PaletteModel {
         let pattern = Pattern::parse(query, CaseMatching::Ignore, Normalization::Smart);
         let query_lower = query.to_lowercase();
 
-        let mut items = self.device_items();
+        let mut items = self.global_items();
+        items.extend(self.device_items());
         if let Some(device) = self.selected_device() {
             items.extend(action_items(&device, self.ios_rotate));
         }
@@ -200,7 +201,23 @@ impl PaletteModel {
             .collect()
     }
 
+    fn global_items(&self) -> Vec<PaletteItem> {
+        vec![PaletteItem {
+            key: "action:env".to_string(),
+            title: "Environment check".to_string(),
+            subtitle: "Xcode, Android SDK, Java and Accessibility".to_string(),
+            group: "Actions".to_string(),
+            enabled: true,
+            reason: String::new(),
+            kind: "action".to_string(),
+            score: 0,
+        }]
+    }
+
     fn resolve(&self, key: &str) -> Option<PaletteItem> {
+        if key == "action:env" {
+            return self.global_items().into_iter().find(|item| item.key == key);
+        }
         if let Some(id) = key.strip_prefix("device:") {
             return self
                 .device_items()
@@ -443,6 +460,20 @@ mod tests {
             ]
         );
         assert!(model.rows().iter().all(|row| row.group == "Recent"));
+    }
+
+    #[test]
+    fn palette_environment_action_is_available_without_a_device() {
+        let mut model = PaletteModel::new();
+        model.set_query("environment");
+        let row = model
+            .rows()
+            .iter()
+            .find(|row| row.key == "action:env")
+            .expect("environment action");
+        assert_eq!(row.title, "Environment check");
+        assert_eq!(row.group, "Actions");
+        assert!(row.enabled);
     }
 
     #[test]

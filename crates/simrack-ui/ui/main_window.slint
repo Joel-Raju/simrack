@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { ConsoleKey, DeviceRow, PaletteRow, SavedSpotRow, WizardOptionRow, WizardStepRow } from "types.slint";
+import { ConsoleKey, DeviceRow, EnvRow, PaletteRow, SavedSpotRow, WizardOptionRow, WizardStepRow } from "types.slint";
 import { Console } from "console.slint";
 import { Motion } from "motion.slint";
 import { Sidebar } from "sidebar.slint";
@@ -7,6 +7,7 @@ import { Dialog, Toast } from "components/components.slint";
 import { Palette } from "palette.slint";
 import { SimScrollView } from "scrollview.slint";
 import { DeviceWizard } from "wizard.slint";
+import { EnvScreen } from "env.slint";
 
 export component MainWindow inherits Window {
     title: "SimRack";
@@ -147,7 +148,21 @@ export component MainWindow inherits Window {
     callback wizard-next();
     callback wizard-create();
 
-    out property <bool> globals-enabled: !root.palette-open && !sidebar.search-focused && !root.wizard-open;
+    // Environment check screen.
+    in-out property <bool> env-open: false;
+    in property <[EnvRow]> env-rows: [];
+    in property <int> env-ready-count: 0;
+    in property <int> env-total-count: 0;
+    in property <string> env-ready-text: "";
+    in property <string> env-summary-text: "";
+    in property <bool> env-required-ready: false;
+    in property <bool> env-loading: false;
+    in property <string> env-error: "";
+    callback env-close();
+    callback env-recheck();
+    callback env-action(string, string);
+
+    out property <bool> globals-enabled: !root.palette-open && !sidebar.search-focused && !root.wizard-open && !root.env-open;
 
     shortcuts := FocusScope {
         width: 100%;
@@ -169,6 +184,11 @@ export component MainWindow inherits Window {
                     root.wizard-close();
                     return accept;
                 }
+                if (root.env-open) {
+                    root.env-open = false;
+                    root.env-close();
+                    return accept;
+                }
             }
             reject
         }
@@ -179,6 +199,15 @@ export component MainWindow inherits Window {
             activated => {
                 root.palette-open = true;
                 root.palette-opened();
+            }
+        }
+
+        KeyBinding {
+            keys: @keys(Control + E);
+            enabled: root.globals-enabled;
+            activated => {
+                root.env-open = true;
+                root.env-recheck();
             }
         }
 
@@ -391,6 +420,28 @@ export component MainWindow inherits Window {
         back => { root.wizard-back(); }
         next => { root.wizard-next(); }
         create => { root.wizard-create(); }
+    }
+
+    EnvScreen {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        open: root.env-open;
+        rows: root.env-rows;
+        ready-count: root.env-ready-count;
+        total-count: root.env-total-count;
+        ready-text: root.env-ready-text;
+        summary-text: root.env-summary-text;
+        required-ready: root.env-required-ready;
+        loading: root.env-loading;
+        error: root.env-error;
+        close => {
+            root.env-open = false;
+            root.env-close();
+        }
+        recheck => { root.env-recheck(); }
+        action(id, action-id) => { root.env-action(id, action-id); }
     }
 
     Toast {

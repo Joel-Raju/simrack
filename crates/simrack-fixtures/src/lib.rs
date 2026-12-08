@@ -336,9 +336,9 @@ pub fn environment_checks() -> Vec<EnvCheck> {
             "accessibility",
             "Accessibility access",
             CheckStatus::Optional,
-            "Unknown (not checked until M5-04).",
+            "Accessibility access is not granted; iOS Rotate needs it.",
             Some(
-                "Grant SimRack Accessibility access in System Settings ▸ Privacy & Security ▸ Accessibility when prompted."
+                "Open System Settings ▸ Privacy & Security ▸ Accessibility and enable SimRack."
                     .to_string(),
             ),
         ),

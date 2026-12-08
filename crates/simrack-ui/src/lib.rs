@@ -6,6 +6,7 @@ mod ui {
 }
 
 pub mod console;
+pub mod env;
 pub mod motion;
 pub mod palette;
 pub mod shortcuts;

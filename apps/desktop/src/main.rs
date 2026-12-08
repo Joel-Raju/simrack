@@ -14,6 +14,9 @@ use std::time::{Duration, Instant};
 
 use simrack_android::HostResources;
 use simrack_core::appearance::{Appearance, RuntimeControls};
+use simrack_core::env::{
+    self, AccessibilityProbe, AccessibilityStatus, EnvCommand, EnvInputs, EnvOutput, EnvRunner,
+};
 use simrack_core::location::{Location, SavedSpot};
 use simrack_core::media::{self, FileKind};
 use simrack_core::openurl;
@@ -32,6 +35,7 @@ use simrack_sdk::{
     parse_df_available, Download, DownloadEvent, DownloadManager, DownloadState, LicenseChoice,
 };
 use simrack_ui::console::{console_capabilities, ConsoleModel};
+use simrack_ui::env::EnvModel;
 use simrack_ui::palette::PaletteModel;
 use simrack_ui::sidebar::{SidebarFilter, SidebarModel};
 use simrack_ui::wizard::{
@@ -66,12 +70,58 @@ thread_local! {
     static WIZARD_CANCEL: RefCell<Option<Arc<Notify>>> = const { RefCell::new(None) };
     static WIZARD_BUSY: Cell<bool> = const { Cell::new(false) };
     static PENDING_SELECT: RefCell<Option<String>> = const { RefCell::new(None) };
+    static ENV: RefCell<Option<EnvModel>> = const { RefCell::new(None) };
 }
 
 enum DialogIntent {
     EnableIosRotate(Device, Rotation),
     OpenAccessibility,
     AcceptWizardLicense,
+}
+
+#[cfg(target_os = "macos")]
+#[link(name = "ApplicationServices", kind = "framework")]
+unsafe extern "C" {
+    fn AXIsProcessTrusted() -> u8;
+}
+
+struct MacAccessibility;
+
+#[cfg(target_os = "macos")]
+impl AccessibilityProbe for MacAccessibility {
+    fn status(&self) -> AccessibilityStatus {
+        // Reading the permission does not prompt.
+        if unsafe { AXIsProcessTrusted() } != 0 {
+            AccessibilityStatus::Trusted
+        } else {
+            AccessibilityStatus::NotTrusted
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+impl AccessibilityProbe for MacAccessibility {
+    fn status(&self) -> AccessibilityStatus {
+        AccessibilityStatus::Unknown
+    }
+}
+
+struct DesktopEnvRunner;
+
+#[async_trait::async_trait]
+impl EnvRunner for DesktopEnvRunner {
+    async fn run(&self, command: EnvCommand) -> Option<EnvOutput> {
+        let mut tool = ToolCommand::new(command.program);
+        tool = tool.args(command.args);
+        match RealRunner.run(tool).await {
+            Ok(output) => Some(EnvOutput {
+                success: output.success(),
+                stdout: output.stdout_lossy(),
+                stderr: output.stderr_lossy(),
+            }),
+            Err(_) => None,
+        }
+    }
 }
 
 /// Slint's `Window.icon` is a no-op on macOS; set the Dock icon through AppKit.
@@ -324,6 +374,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_wizard_create(move || {
         if let Some(ui) = weak.upgrade() {
             create_wizard_device(&ui, &create_handle);
+        }
+    });
+
+    ui.on_env_close(|| {
+        ENV.with(|slot| {
+            *slot.borrow_mut() = None;
+        });
+    });
+
+    let weak = ui.as_weak();
+    let env_handle = handle.clone();
+    ui.on_env_recheck(move || {
+        if let Some(ui) = weak.upgrade() {
+            open_env_screen(&ui, &env_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let env_handle = handle.clone();
+    ui.on_env_action(move |row_id, action| {
+        if let Some(ui) = weak.upgrade() {
+            run_env_action(&ui, row_id.as_str(), action.as_str(), &env_handle);
         }
     });
 
@@ -623,6 +695,11 @@ impl Providers {
 }
 
 fn handle_action(ui: &MainWindow, action: &str, handle: &Handle) {
+    if action == "env" {
+        open_env_screen(ui, handle);
+        return;
+    }
+
     let Some(device) = SIDEBAR.with(|model| model.borrow().selected_device()) else {
         return;
     };
@@ -2356,6 +2433,113 @@ fn update_ui(ui: &MainWindow, devices: &[Device]) {
 
 const WIZARD_MIB: u64 = 1024 * 1024;
 const WIZARD_GIB: u64 = 1024 * WIZARD_MIB;
+
+fn open_env_screen(ui: &MainWindow, handle: &Handle) {
+    ui.set_env_open(true);
+    ui.set_env_loading(true);
+    ui.set_env_error("".into());
+    ENV.with(|slot| {
+        *slot.borrow_mut() = Some(EnvModel::new());
+    });
+    apply_env_view(ui);
+
+    let weak = ui.as_weak();
+    let handle = handle.clone();
+    handle.spawn(async move {
+        let checks = if std::env::var("SIMRACK_FAKE").as_deref() == Ok("1") {
+            simrack_fixtures::environment_checks()
+        } else {
+            env::check_with(&DesktopEnvRunner, &EnvInputs::from_env(), &MacAccessibility).await
+        };
+
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            ui.set_env_loading(false);
+            ENV.with(|slot| {
+                if let Some(model) = slot.borrow_mut().as_mut() {
+                    model.update(checks);
+                }
+            });
+            apply_env_view(&ui);
+        });
+    });
+}
+
+fn apply_env_view(ui: &MainWindow) {
+    ENV.with(|slot| {
+        let model = slot.borrow();
+        let Some(model) = model.as_ref() else {
+            ui.set_env_rows(rows_model::<simrack_ui::EnvRow>(Vec::new()));
+            ui.set_env_ready_count(0);
+            ui.set_env_total_count(0);
+            ui.set_env_ready_text("0 OF 0 READY".into());
+            ui.set_env_summary_text("".into());
+            ui.set_env_required_ready(false);
+            return;
+        };
+
+        ui.set_env_rows(rows_model(model.rows().to_vec()));
+        ui.set_env_ready_count(model.ready_count() as i32);
+        ui.set_env_total_count(model.total_count() as i32);
+        ui.set_env_ready_text(
+            format!("{} OF {} READY", model.ready_count(), model.total_count()).into(),
+        );
+        ui.set_env_summary_text(
+            if model.required_ready() {
+                "ALL REQUIRED TOOLS ARE READY"
+            } else {
+                "FIX THE ITEMS BELOW"
+            }
+            .into(),
+        );
+        ui.set_env_required_ready(model.required_ready());
+    });
+}
+
+fn run_env_action(ui: &MainWindow, row_id: &str, action: &str, handle: &Handle) {
+    match action {
+        "copy" => {
+            let command = ENV.with(|slot| {
+                slot.borrow()
+                    .as_ref()
+                    .and_then(|model| model.copy_command_for(row_id))
+            });
+            let Some(command) = command else {
+                return;
+            };
+            match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.set_text(command)) {
+                Ok(()) => show_toast(
+                    ui,
+                    "Command copied".to_string(),
+                    "Paste it into Terminal.",
+                    "",
+                ),
+                Err(error) => {
+                    show_toast(ui, format!("Could not copy the command: {error}"), "", "")
+                }
+            }
+        }
+        "open-accessibility" => {
+            let handle = handle.clone();
+            handle.spawn(async move {
+                let _ = RealRunner
+                    .run(ToolCommand::new("open").arg(
+                        "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+                    ))
+                    .await;
+            });
+            show_toast(
+                ui,
+                "Opening System Settings…".to_string(),
+                "Enable SimRack under Accessibility, then Re-check.",
+                "",
+            );
+        }
+        _ => {}
+    }
+}
 
 fn open_wizard(ui: &MainWindow, handle: &Handle) {
     // Clear the previous run so reopening does not flash stale rows and

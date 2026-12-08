@@ -13,10 +13,11 @@ import { MainWindow } from "main_window.slint";
 import { Motion } from "motion.slint";
 import { Palette } from "palette.slint";
 import { Sidebar } from "sidebar.slint";
-import { ConsoleKey, DeviceRow, PaletteRow, SavedSpotRow, WizardOptionRow, WizardStepRow } from "types.slint";
+import { ConsoleKey, DeviceRow, EnvRow, PaletteRow, SavedSpotRow, WizardOptionRow, WizardStepRow } from "types.slint";
 import { DeviceWizard } from "wizard.slint";
+import { EnvScreen } from "env.slint";
 
-export { ConsoleKey, DeviceRow, GalleryWindow, FocusOrderProbe, MainWindow, Motion, PaletteRow, SavedSpotRow, WizardOptionRow, WizardStepRow }
+export { ConsoleKey, DeviceRow, EnvRow, GalleryWindow, FocusOrderProbe, MainWindow, Motion, PaletteRow, SavedSpotRow, WizardOptionRow, WizardStepRow }
 
 export component SidebarProbe inherits Window {
     in property <[DeviceRow]> devices: [];
