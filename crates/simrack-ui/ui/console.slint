@@ -232,6 +232,13 @@ export component Console inherits Rectangle {
                 enabled: root.open-url-enabled;
                 open-url(url) => { root.open-url(url); }
             }
+
+            if root.push-visible : PushCard {
+                bundle-id <=> root.push-bundle-id;
+                payload <=> root.push-payload;
+                enabled: root.push-enabled;
+                send-push(bundle, payload) => { root.send-push(bundle, payload); }
+            }
         }
 
         if root.window-width >= 1080px : HorizontalLayout {
@@ -248,18 +255,19 @@ export component Console inherits Rectangle {
 
             OpenUrlCard {
                 horizontal-stretch: 1;
-                height: 255px;
+                height: root.push-visible ? 400px : 255px;
                 url <=> root.open-url-text;
                 enabled: root.open-url-enabled;
                 open-url(url) => { root.open-url(url); }
             }
-        }
 
-        if root.push-visible : PushCard {
-            bundle-id <=> root.push-bundle-id;
-            payload <=> root.push-payload;
-            enabled: root.push-enabled;
-            send-push(bundle, payload) => { root.send-push(bundle, payload); }
+            if root.push-visible : PushCard {
+                horizontal-stretch: 1;
+                bundle-id <=> root.push-bundle-id;
+                payload <=> root.push-payload;
+                enabled: root.push-enabled;
+                send-push(bundle, payload) => { root.send-push(bundle, payload); }
+            }
         }
     }
 }
