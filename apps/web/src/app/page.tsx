@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { HeroDemo } from "@/components/HeroDemo";
+import { ScreenshotGallery } from "@/components/ScreenshotGallery";
 import { pageMetadata } from "@/lib/metadata";
 import styles from "@/styles/content.module.css";
 
@@ -125,6 +126,8 @@ export default function HomePage() {
           ))}
         </div>
       </section>
+
+      <ScreenshotGallery />
 
       <section className={styles.section} aria-labelledby="sdk">
         <div className={styles.split}>

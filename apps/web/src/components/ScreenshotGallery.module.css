@@ -1,0 +1,56 @@
+.section {
+  margin-top: clamp(56px, 8vw, 96px);
+}
+
+.header {
+  display: grid;
+  gap: var(--space-8);
+  max-width: 720px;
+  margin-bottom: var(--space-28);
+}
+
+.header h2 {
+  margin: 0;
+  font-size: clamp(28px, 4vw, 40px);
+  font-weight: 620;
+}
+
+.header p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--type-title);
+}
+
+.wide,
+.shot {
+  margin: 0;
+  line-height: 0;
+}
+
+.wide figcaption,
+.shot figcaption {
+  margin-top: var(--space-10);
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--type-mono-label);
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-16);
+  margin-top: var(--space-16);
+}
+
+.shot {
+  display: grid;
+  align-content: start;
+}
+
+@media (max-width: 840px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

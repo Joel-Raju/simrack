@@ -1,0 +1,34 @@
+.frame {
+  display: block;
+  line-height: 0;
+}
+
+.light {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.dark {
+  display: none;
+  width: 100%;
+  height: auto;
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(html:not([data-theme="light"])) .light {
+    display: none;
+  }
+
+  :global(html:not([data-theme="light"])) .dark {
+    display: block;
+  }
+}
+
+:global(html[data-theme="dark"]) .light {
+  display: none;
+}
+
+:global(html[data-theme="dark"]) .dark {
+  display: block;
+}
