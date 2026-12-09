@@ -170,6 +170,42 @@ fn set_macos_dock_icon() {
 #[cfg(not(target_os = "macos"))]
 fn set_macos_dock_icon() {}
 
+/// Match the native title bar to the app theme.
+#[cfg(target_os = "macos")]
+fn apply_native_appearance(dark: bool) {
+    use objc2::msg_send;
+    use objc2_app_kit::{
+        NSAppearance, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
+    };
+    use objc2_foundation::MainThreadMarker;
+
+    let Some(main_thread) = MainThreadMarker::new() else {
+        return;
+    };
+    let app = NSApplication::sharedApplication(main_thread);
+    let Some(window) = app.keyWindow().or_else(|| app.mainWindow()) else {
+        return;
+    };
+    let name = unsafe {
+        if dark {
+            NSAppearanceNameDarkAqua
+        } else {
+            NSAppearanceNameAqua
+        }
+    };
+    let Some(appearance) = NSAppearance::appearanceNamed(name) else {
+        return;
+    };
+    // SAFETY: AppKit runs on the main thread; NSWindow conforms to
+    // NSAppearanceCustomization.
+    unsafe {
+        let _: () = msg_send![&*window, setAppearance: &*appearance];
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn apply_native_appearance(_dark: bool) {}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let started = Instant::now();
     let paths = AppPaths::new();
@@ -795,6 +831,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     slint::Timer::single_shot(Duration::from_millis(150), set_macos_dock_icon);
+    let native_dark = dark;
+    slint::Timer::single_shot(Duration::from_millis(350), move || {
+        apply_native_appearance(native_dark);
+    });
     slint::Timer::single_shot(
         Duration::from_millis(300),
         app_menu::install_about_menu_handler,
@@ -3166,7 +3206,9 @@ fn set_settings_theme(ui: &MainWindow, index: i32, handle: &Handle) {
             config.theme = theme;
         }
     });
-    ui.set_dark(settings::apply_theme(theme, config::os_is_dark()));
+    let dark = settings::apply_theme(theme, config::os_is_dark());
+    ui.set_dark(dark);
+    apply_native_appearance(dark);
     apply_settings(ui);
     persist_config(handle);
 }
