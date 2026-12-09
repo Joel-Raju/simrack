@@ -10,9 +10,9 @@ Status as of 2026-12-09. Check items only when the linked evidence exists.
 - [x] Bug report and feature request issue templates.
 - [x] Security review in `docs/security-review.md`.
 - [x] Rust, web and Desktop DMG workflows.
-- [ ] Default branch protected; required checks include Rust verify and web verify.
-- [ ] Good first issues labelled.
-- [ ] Repository description and topics set: `macos`, `ios-simulator`, `android-emulator`, `react-native`, `expo`, `flutter`, `kotlin-multiplatform`.
+- [x] Default branch protected; required checks are `rust-verify` and `web-verify`.
+- [x] Good first issues labelled: #9, #10, #11.
+- [x] Repository description and topics set: `macos`, `ios-simulator`, `android-emulator`, `react-native`, `expo`, `flutter`, `kotlin-multiplatform`, `rust`, `slint`, `cli`, `developer-tools`, `nextjs`.
 
 ## Website and docs
 
