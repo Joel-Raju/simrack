@@ -107,6 +107,12 @@ Do not start a task before these inputs exist.
   Developer secrets are set; see `docs/release.md`. Homebrew cask and the human
   Gatekeeper check remain. The site is live at https://simrack.vercel.app
   (Vercel root `apps/web`); M8-03 and M8-04 are done.
+- M9-03 entitlement pre-work is done: `NSAppleEventsUsageDescription` and
+  `SimRack.entitlements` are in the bundle and the release script signs with
+  them. Only the paid membership, secrets and human Gatekeeper check remain.
+- M9-04 Homebrew cask template (`packaging/homebrew/Casks/simrack.rb`), tap
+  instructions (`docs/homebrew.md`) and M9-06 launch/community files are ready.
+  The tap repo, `v0.1.0` tag and brew install test are still human steps.
 - M0-02 done. `actionlint` 1.7.12 is installed under `.tools/bin` (gitignored) for local workflow checks.
 - M0-01 done. Local dev tools are under `.tools/` (gitignored): `just` 1.59.0, `cargo-deny` 0.21.0.
 - Toolchain bumped to Rust 1.96.0 in M0-05: Slint 1.19.1's dependency graph requires it. Slint is now pinned to 1.19.1.
