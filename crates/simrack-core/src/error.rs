@@ -75,7 +75,10 @@ impl SimError {
             Self::NonZeroExit { .. } => {
                 Some("Check the command output for details.".to_string())
             }
-            Self::Io(_) | Self::Cancelled => None,
+            Self::Io(_) => {
+                Some("Check that the file or device is accessible, then retry.".to_string())
+            }
+            Self::Cancelled => None,
         }
     }
 }
@@ -108,6 +111,46 @@ mod tests {
         for error in errors {
             assert!(!error.user_message().is_empty());
         }
+    }
+
+    #[test]
+    fn error_copy_every_variant_has_a_message_and_tool_fix() {
+        let errors = [
+            SimError::Io(std::io::Error::other("disk full")),
+            SimError::Timeout,
+            SimError::Cancelled,
+            SimError::NotFound("xcrun".to_string()),
+            SimError::NonZeroExit {
+                code: 1,
+                stderr: "bad input".to_string(),
+            },
+            SimError::Parse("bad id".to_string()),
+            SimError::Unsupported(Capability::Boot),
+            SimError::InvalidInput("negative latitude".to_string()),
+            SimError::State("already booted".to_string()),
+            SimError::ToolMissing {
+                tool: "adb".to_string(),
+                fix: "Install platform-tools.".to_string(),
+            },
+            SimError::Permission("Accessibility".to_string()),
+        ];
+
+        for error in &errors {
+            let message = error.user_message();
+            assert!(!message.trim().is_empty(), "{error:?} has an empty message");
+            assert!(
+                !message.contains('!'),
+                "{error:?} contains an exclamation mark: {message}"
+            );
+            if let SimError::ToolMissing { fix, .. } = error {
+                assert_eq!(error.fix_hint().as_deref(), Some(fix.as_str()));
+            }
+        }
+        assert_eq!(
+            errors[9].fix_hint().as_deref(),
+            Some("Install platform-tools.")
+        );
+        assert!(SimError::Cancelled.fix_hint().is_none());
     }
 
     #[test]

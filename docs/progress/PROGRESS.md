@@ -50,7 +50,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M5-06 Android resources in the console (P0 ·HUMAN gate) | done | 2e7d41c + dc92a8e + df3c58c + 7ad820e + fc10751 + b4c54ad + 149429d + 733b3d0 + aee2bbf | `cargo test resources` passed (Android + UI) · real RAM change + cold boot confirmed in `/proc/meminfo`, storage wipe warning checked (human-approved) · scrolled console, key-grid columns, full-width URL/Push row, URL button below its field · `just verify` exit 0 |
 | M6-01 Settings screen (P0 ·HUMAN gate) | done | f2e1c87 | `cargo test -p simrack-desktop settings` 8 passed · Launch at login written/removed and app started after logout/login (human-approved) · `just verify` exit 0 |
 | M6-02 Tray menu (P0 ·HUMAN gate) | done | 9be92b8 | `cargo test -p simrack-ui tray` 5 passed · pinned device booted/stopped from the menu-bar tray, screenshot/open/quit checked (human-approved) · `just verify` exit 0 |
-| M6-03 Errors, empty states, copy (P0) | todo | | |
+| M6-03 Errors, empty states, copy (P0) | done | — | `cargo test -p simrack-core error_copy` 1 passed · text-only UI exclamation grep: none · `just verify` exit 0 |
 | M6-04 Accessibility and contrast audit (P0) | todo | | |
 | M6-05 Light/dark QA (P0 ·HUMAN gate) | todo | | |
 | M7-01 Scriptable CLI additions (P0) | todo | | |
