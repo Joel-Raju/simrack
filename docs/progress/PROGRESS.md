@@ -66,7 +66,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M9-02 Packaging (P0) | done | 316b753 | `scripts/release/macos.sh` produced `dist/SimRack-0.1.0.dmg` (23 MB) · `lipo -info` x86_64 + arm64 for app and CLI · `plutil -lint` OK · licenses include MIT, Slint royalty-free, OFL fonts and Lucide · human confirmed `dist/SimRack.app` opens · `just verify` exit 0 |
 | M9-03 Sign and notarize (P0 ·HUMAN gate) | todo | | |
 | M9-04 Release workflow and Homebrew (P0) | todo | | |
-| M9-05 Traceability and acceptance (P0 ·HUMAN gate) | in-progress | 5af3fd6 | `docs/traceability.md` maps 63/63 PROGRESS tasks · `docs/acceptance.md` 20-step clean-Mac script ready · `just verify` exit 0 · `just perf` PASS (startup 355/700 ms, RSS 114.4/150 MB, size 18.5/25 MB) · `just web` exit 0 · HUMAN run pending on the signed DMG |
+| M9-05 Traceability and acceptance (P0 ·HUMAN gate) | in-progress | 5af3fd6 | `docs/traceability.md` maps 63/63 PROGRESS tasks · `docs/acceptance.md` 20-step script + 2026-12-09 dry run (screenshots, recording, rotation, location, URLs, push, wipe/delete passed) · `just verify` exit 0 · `just perf` PASS (startup 355/700 ms, RSS 114.4/150 MB, size 18.5/25 MB) · `just web` exit 0 · signed-DMG/UI acceptance pending |
 | M9-06 Launch checklist (P0 ·HUMAN gate) | todo | | |
 
 ## Dependencies

@@ -65,8 +65,12 @@ right-device selection is actually exercised.
   - Rotate the Android emulator left and right.
   - Pass: the emulator rotates; no Accessibility prompt is involved.
 - [ ] **13. Location**
-  - Set a known coordinate on iOS and Android, open Maps, then clear it.
-  - Pass: both platforms reach the spot and clear cleanly.
+  - Set a known coordinate on iOS and Android and open Maps.
+  - Clear it on iOS. Confirm the Android clear control is hidden: the emulator
+    console cannot clear a simulated location, so the correct behavior is to
+    report that limit instead of faking a clear.
+  - Pass: both platforms reach the spot; iOS clears cleanly; Android exposes no
+    fake clear action and the CLI error explains the limit.
 - [ ] **14. Shell**
   - Open the Android shell.
   - Pass: Terminal/iTerm opens an `adb -s <serial> shell` session.
@@ -123,6 +127,39 @@ right-device selection is actually exercised.
 | 18. Delete |  |  |
 | 19. CLI and URL scheme |  |  |
 | 20. Tray, theme, quit |  |  |
+
+## Dry run — 2026-12-09
+
+Ran against the unsigned `dist/SimRack.app` with disposable
+`SimRackDryRun` iOS and Android devices. Both were deleted afterward; no
+dry-run processes or AVD directory remained.
+
+Passed:
+
+- `simrack list --json`, `boot --wait --json`
+- iOS and Android screenshots (PNG files written)
+- iOS and Android 4-second recordings (non-zero MP4 files; recording state
+  directory emptied after stop)
+- iOS and Android rotate left/right
+- iOS and Android location set; iOS location clear
+- iOS and Android open URL
+- iOS push to `com.apple.Maps`
+- Android wipe and delete
+- iOS shutdown and delete
+
+Not exercised in the dry run:
+
+- Signed/notarized DMG and Gatekeeper checks
+- Onboarding, environment UI and the device-creation wizard
+- Android shell opening a terminal
+- Resources UI and storage wipe warning
+- `simrack://` links
+- Tray, theme, settings and quit-while-recording
+- Right-device rotation with two booted iOS simulators
+
+The dry run found one script correction: Android cannot clear a simulated
+location through the emulator console, so step 13 now treats the hidden clear
+control as the correct behavior.
 
 ## Failure protocol
 
