@@ -20,7 +20,7 @@ export function SiteHeader() {
       </a>
       <div className={styles.inner}>
         <Link className={styles.brand} href="/" aria-label="SimRack home">
-          <Image src="/icon-32.png" alt="" width={30} height={30} />
+          <Image src="/icon-512.png" alt="" width={32} height={32} sizes="32px" />
           <span>SimRack</span>
         </Link>
         <nav className={styles.nav} aria-label="Primary">

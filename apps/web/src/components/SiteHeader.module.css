@@ -31,10 +31,6 @@
   color: var(--color-text);
 }
 
-.brand img {
-  border-radius: var(--radius-pill);
-}
-
 .nav {
   display: flex;
   flex: 1;
