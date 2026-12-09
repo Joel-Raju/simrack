@@ -62,6 +62,7 @@ if [[ -n "${APPLE_SIGNING_IDENTITY:-}" ]]; then
   codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" \
     "$app/Contents/MacOS/simrack"
   codesign --force --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" \
+    --entitlements "$root/apps/desktop/resources/SimRack.entitlements" \
     "$app"
   codesign --verify --deep --strict --verbose=2 "$app"
 else

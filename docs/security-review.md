@@ -165,14 +165,15 @@ cargo test -p simrack-android sdkmanager_list_parser_never_panics
 `AboutSlint` widget and `settings.rs` asserts that the About page still contains
 it.
 
-## Residual items for M9-03
+## M9-03 signing prerequisites
 
 - The app sends Apple Events with `osascript` for iOS rotation, the media file
-  picker and opening a terminal shell. Before a hardened-runtime notarized
-  build, add `NSAppleEventsUsageDescription` to `Info.plist` and the
-  `com.apple.security.automation.apple-events` entitlement, then inspect it with
-  `codesign -d --entitlements :-`.
+  picker and opening a terminal shell. `NSAppleEventsUsageDescription` is in
+  `Info.plist`, and `apps/desktop/resources/SimRack.entitlements` grants
+  `com.apple.security.automation.apple-events`. The release script passes the
+  entitlements file to `codesign`; inspect the signed app with
+  `codesign -d --entitlements :- dist/SimRack.app`.
 - Developer ID signing and notarization still need the paid Apple Developer
-  Program secrets.
+  Program secrets and the human Gatekeeper check.
 - The unmaintained `cargo audit` warnings should be revisited when the pinned
   Slint version moves.

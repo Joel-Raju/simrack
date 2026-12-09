@@ -92,6 +92,15 @@ unsigned. macOS Gatekeeper will block a downloaded unsigned app until the user
 right-clicks it and chooses **Open**. Add the secrets before calling a release
 "one-click installable".
 
+The script signs the app with `apps/desktop/resources/SimRack.entitlements`
+when a signing identity is present; the entitlement allows the Apple Events
+used by rotation, the file picker and the terminal helper. After signing, check
+it with:
+
+```sh
+codesign -d --entitlements :- dist/SimRack.app
+```
+
 The script bundles the MIT, Slint royalty-free, font OFL and Lucide ISC notices
 under `SimRack.app/Contents/Resources/licenses/`. To test the packaging locally
 without a release build for both architectures:
@@ -101,3 +110,7 @@ without a release build for both architectures:
 SIMRACK_ARCHS="aarch64-apple-darwin" scripts/release/macos.sh
 open dist/SimRack.app
 ```
+
+
+The Homebrew tap template and publishing steps live in
+[`docs/homebrew.md`](homebrew.md).
