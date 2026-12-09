@@ -17,3 +17,7 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # This action tag is also the pinned Rust version. Update it together
+      # with rust-toolchain.toml instead of accepting a version bump.
+      - dependency-name: "dtolnay/rust-toolchain"

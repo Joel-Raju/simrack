@@ -73,7 +73,7 @@ jobs:
           hdiutil verify dist/SimRack-*.dmg
           cat dist/SimRack-*.dmg.sha256
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SimRack-dmg-${{ github.run_number }}
           path: |
