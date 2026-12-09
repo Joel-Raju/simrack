@@ -26,7 +26,7 @@ use simrack_ios::IosProvider;
 use simrack_proc::{RealRunner, ToolCommand, ToolRunner};
 use simrack_sdk::{Download, DownloadEvent, DownloadManager, DownloadState, LicenseChoice};
 use tokio::sync::Notify;
-use tokio::time::sleep;
+use tokio::time::{sleep, timeout};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -211,6 +211,42 @@ enum Commands {
     Sdk {
         #[command(subcommand)]
         command: SdkCommand,
+    },
+
+    /// Open an Expo project on a booted device.
+    Expo {
+        #[command(subcommand)]
+        command: ExpoCommand,
+    },
+
+    /// React Native developer helpers (Android).
+    Rn {
+        #[command(subcommand)]
+        command: RnCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum ExpoCommand {
+    /// Open the local Expo dev server on a device.
+    Open {
+        /// Device id, UDID/AVD name, exact name, or unique prefix.
+        device: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum RnCommand {
+    /// Open the React Native dev menu.
+    DevMenu {
+        /// Device id, UDID/AVD name, exact name, or unique prefix.
+        device: String,
+    },
+
+    /// Reload the React Native JavaScript bundle.
+    Reload {
+        /// Device id, UDID/AVD name, exact name, or unique prefix.
+        device: String,
     },
 }
 
@@ -751,8 +787,168 @@ async fn run(cli: Cli) -> Result<(), Failure> {
         }
 
         Commands::Sdk { .. } => Ok(()),
+
+        Commands::Expo { command } => run_expo(&cli, &providers, devices, command).await,
+
+        Commands::Rn { command } => run_rn(&cli, &providers, devices, command).await,
     }
 }
+
+async fn run_expo(
+    cli: &Cli,
+    providers: &Providers,
+    devices: &[Device],
+    command: &ExpoCommand,
+) -> Result<(), Failure> {
+    match command {
+        ExpoCommand::Open { device } => {
+            let id = resolve(devices, device)?;
+            let target = find_device(devices, &id)?;
+            if target.state != DeviceState::Booted {
+                return Err(Failure::new(
+                    1,
+                    format!("boot {} before opening Expo", target.name),
+                ));
+            }
+
+            let port = probe_expo_ports(EXPO_PORTS).await.ok_or_else(|| Failure {
+                code: 1,
+                message: "no Expo dev server found on 127.0.0.1:8081 or 8082".to_string(),
+                hint: Some("Start it with `npx expo start`, then retry.".to_string()),
+                candidates: Vec::new(),
+            })?;
+            let url = expo_url(port);
+            providers
+                .for_id(&id)
+                .open_url(&id, &url)
+                .await
+                .map_err(Failure::from_sim)?;
+
+            if cli.json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&ExpoJson {
+                        ok: true,
+                        id: id.to_string(),
+                        url,
+                        port,
+                    })
+                    .map_err(|error| Failure::error(format!("could not encode JSON: {error}")))?
+                );
+            } else if !cli.quiet {
+                println!("Opened {url} on {}", target.name);
+            }
+            Ok(())
+        }
+    }
+}
+
+async fn probe_expo_ports(ports: &[u16]) -> Option<u16> {
+    for &port in ports {
+        if matches!(
+            timeout(
+                Duration::from_millis(250),
+                tokio::net::TcpStream::connect(("127.0.0.1", port))
+            )
+            .await,
+            Ok(Ok(_))
+        ) {
+            return Some(port);
+        }
+    }
+    None
+}
+
+fn expo_url(port: u16) -> String {
+    format!("exp://127.0.0.1:{port}")
+}
+
+#[derive(Debug, Clone, Copy)]
+enum RnAction {
+    DevMenu,
+    Reload,
+}
+
+fn rn_keycommands(action: RnAction) -> Vec<Vec<&'static str>> {
+    match action {
+        RnAction::DevMenu => vec![vec!["shell", "input", "keyevent", "82"]],
+        RnAction::Reload => vec![
+            vec!["shell", "input", "keyevent", "46"],
+            vec!["shell", "input", "keyevent", "46"],
+        ],
+    }
+}
+
+async fn run_rn(
+    cli: &Cli,
+    providers: &Providers,
+    devices: &[Device],
+    command: &RnCommand,
+) -> Result<(), Failure> {
+    let (device, action, action_name) = match command {
+        RnCommand::DevMenu { device } => (device, RnAction::DevMenu, "dev-menu"),
+        RnCommand::Reload { device } => (device, RnAction::Reload, "reload"),
+    };
+    let id = resolve(devices, device)?;
+    let target = find_device(devices, &id)?;
+    if target.platform != Platform::Android {
+        return Err(Failure::new(
+            1,
+            "React Native helpers are Android-only in v1; use the in-app developer menu on iOS."
+                .to_string(),
+        ));
+    }
+    if target.state != DeviceState::Booted {
+        return Err(Failure::new(
+            1,
+            format!("boot {} before using the React Native helper", target.name),
+        ));
+    }
+    let serial = target.serial.clone().ok_or_else(|| {
+        Failure::new(
+            1,
+            format!(
+                "{} has no adb serial yet; wait for it to finish booting",
+                target.name
+            ),
+        )
+    })?;
+
+    for args in rn_keycommands(action) {
+        let output = RealRunner
+            .run(
+                ToolCommand::new("adb")
+                    .args(["-s", serial.as_str()])
+                    .args(args),
+            )
+            .await
+            .map_err(Failure::from_sim)?;
+        if !output.success() {
+            return Err(Failure::from_sim(SimError::NonZeroExit {
+                code: output.status,
+                stderr: output.stderr_lossy(),
+            }));
+        }
+    }
+
+    if cli.json {
+        println!(
+            "{}",
+            serde_json::to_string(&RnJson {
+                ok: true,
+                id: id.to_string(),
+                action: action_name.to_string(),
+            })
+            .map_err(|error| Failure::error(format!("could not encode JSON: {error}")))?
+        );
+    } else if !cli.quiet {
+        println!("Ran {action_name} on {}", target.name);
+    }
+    let _ = providers;
+    Ok(())
+}
+
+const EXPO_PORTS: &[u16] = &[8081, 8082];
 
 async fn run_sdk(cli: &Cli, command: &SdkCommand) -> Result<(), Failure> {
     let manager = DownloadManager::from_env(Arc::new(RealRunner));
@@ -1602,6 +1798,21 @@ struct UpJson {
 }
 
 #[derive(Serialize)]
+struct ExpoJson {
+    ok: bool,
+    id: String,
+    url: String,
+    port: u16,
+}
+
+#[derive(Serialize)]
+struct RnJson {
+    ok: bool,
+    id: String,
+    action: String,
+}
+
+#[derive(Serialize)]
 struct RunJson {
     ok: bool,
     id: String,
@@ -1814,5 +2025,37 @@ mod tests {
             None,
         )];
         assert!(env::all_required_ready(&checks));
+    }
+
+    #[test]
+    fn expo_url_uses_the_local_dev_server_port() {
+        assert_eq!(expo_url(8081), "exp://127.0.0.1:8081");
+        assert_eq!(expo_url(8082), "exp://127.0.0.1:8082");
+    }
+
+    #[test]
+    fn rn_keycommands_are_android_input_events() {
+        assert_eq!(
+            rn_keycommands(RnAction::DevMenu),
+            vec![vec!["shell", "input", "keyevent", "82"]]
+        );
+        assert_eq!(
+            rn_keycommands(RnAction::Reload),
+            vec![
+                vec!["shell", "input", "keyevent", "46"],
+                vec!["shell", "input", "keyevent", "46"]
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn expo_port_probe_finds_a_local_server() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let _ = listener.accept().await;
+        });
+
+        assert_eq!(probe_expo_ports(&[port]).await, Some(port));
     }
 }

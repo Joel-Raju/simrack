@@ -97,6 +97,17 @@ the remaining entries still run.
 installed runtime (creating it when needed) and prints its id. `--json` writes
 `{ "ok": true, "id": "...", "platform": "ios", "created": true }`.
 
+`simrack expo open <device>` probes `127.0.0.1:8081` and `8082` for a running
+Expo dev server and opens `exp://127.0.0.1:<port>` through the normal open-url
+action. `--json` writes
+`{ "ok": true, "id": "...", "url": "exp://127.0.0.1:8081", "port": 8081 }`.
+No server exits 1 with a hint to start `npx expo start`.
+
+`simrack rn dev-menu <device>` sends Android `KEYCODE_MENU` (82);
+`simrack rn reload <device>` sends `KEYCODE_R` (46) twice. Both are Android-only
+in v1 and require a booted emulator with an adb serial. `--json` writes
+`{ "ok": true, "id": "...", "action": "dev-menu|reload" }`.
+
 ## `doctor --json`
 
 `simrack doctor --json` writes an array of environment checks:
