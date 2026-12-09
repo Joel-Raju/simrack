@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    url: https://simrack.vercel.app/docs
+    about: Installation, environment checks, integrations and the CLI reference.
+  - name: Integration guides
+    url: https://simrack.vercel.app/integrations
+    about: React Native, Expo, Flutter and Kotlin Multiplatform.

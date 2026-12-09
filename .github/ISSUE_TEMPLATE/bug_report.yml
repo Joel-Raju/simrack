@@ -1,0 +1,74 @@
+name: Bug report
+description: Something in the app, CLI or website is wrong
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Remove secrets, tokens and private device names before
+        posting logs.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: A short description of the actual behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run ...
+        2. Select ...
+        3. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Device platform
+      options:
+        - iOS Simulator
+        - Android emulator
+        - Both
+        - Desktop UI only
+        - CLI only
+        - Website
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SimRack version or commit
+      placeholder: v0.1.0 or commit hash
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: macOS 15.2
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The app log is at ~/Library/Logs/SimRack. Short excerpts are enough.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I removed secrets and private paths from the logs.
+          required: true
+        - label: I searched existing issues first.
+          required: true

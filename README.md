@@ -106,10 +106,11 @@ requires right-click → **Open** the first time. The setup is documented in
 ### Homebrew
 
 ```sh
+brew tap joel-raju/simrack
 brew install --cask simrack
 ```
 
-The cask is published with the first release.
+The tap is published with the first signed release.
 
 ### Build from source
 
@@ -164,6 +165,12 @@ Useful docs:
 - [`docs/url-scheme.md`](docs/url-scheme.md) — `simrack://` links
 - [`docs/release.md`](docs/release.md) — Vercel hosting and macOS release builds
 - [`docs/decisions/`](docs/decisions) — architecture decisions
+
+## Contributing
+
+Read [`CONTRIBUTING.md`](CONTRIBUTING.md) for the development workflow, code
+rules and pull-request checklist. The launch checklist lives in
+[`docs/launch.md`](docs/launch.md).
 
 ## License
 

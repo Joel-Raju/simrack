@@ -1,0 +1,47 @@
+name: Feature request
+description: Suggest a workflow, integration or control
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and where does the current flow get in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What should SimRack do?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Existing commands, tools or workarounds you tried.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - React Native / Expo
+        - Flutter
+        - Kotlin Multiplatform
+        - iOS Simulator
+        - Android emulator
+        - CLI
+        - Website / docs
+        - Other
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: This does not require faking a platform control that the tools do not support.
+          required: true
+        - label: I searched existing issues first.
+          required: true

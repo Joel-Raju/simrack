@@ -114,9 +114,10 @@ export default async function DownloadPage() {
 
         <h2>Homebrew</h2>
         <pre className={styles.code}>
-          <code>brew install --cask simrack</code>
+          <code>{`brew tap joel-raju/simrack
+brew install --cask simrack`}</code>
         </pre>
-        <p>The cask is available after the first release. Until then, build from source.</p>
+        <p>The tap is published with the first signed release. Until then, build from source.</p>
 
         <h2>Build from source</h2>
         <p>You need Xcode, the Android SDK, Rust and <code>just</code>.</p>
