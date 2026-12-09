@@ -97,6 +97,11 @@ Do not start a task before these inputs exist.
 
 ## Notes for next session
 
+- User-requested pre-work for M9: `scripts/release/macos.sh` builds a universal
+  app and DMG, and `.github/workflows/desktop.yml` uploads it as an artifact and
+  publishes it on `v*` tags. Signing and notarization run only when the Apple
+  Developer secrets are set; see `docs/release.md`. Homebrew cask and the human
+  Gatekeeper check remain.
 - M0-02 done. `actionlint` 1.7.12 is installed under `.tools/bin` (gitignored) for local workflow checks.
 - M0-01 done. Local dev tools are under `.tools/` (gitignored): `just` 1.59.0, `cargo-deny` 0.21.0.
 - Toolchain bumped to Rust 1.96.0 in M0-05: Slint 1.19.1's dependency graph requires it. Slint is now pinned to 1.19.1.

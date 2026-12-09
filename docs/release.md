@@ -67,3 +67,37 @@ CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
 ```
 
 The release publishing and Homebrew cask steps are in M9-04.
+
+
+## Desktop DMG workflow
+
+`.github/workflows/desktop.yml` builds a universal app on every push to `main`
+and uploads `SimRack-<version>.dmg` plus its SHA-256 file as an Actions
+artifact. On a `v*` tag it also creates the GitHub Release and uploads both
+files, which is what `/download` reads through the GitHub API.
+
+The workflow signs with a Developer ID Application certificate when these
+repository secrets exist:
+
+| Secret | Value |
+|---|---|
+| `APPLE_CERTIFICATE_P12_BASE64` | Base64 of a `.p12` containing the Developer ID Application certificate and private key |
+| `APPLE_CERTIFICATE_PASSWORD` | Password for that `.p12` |
+| `APPLE_ID` | Apple Developer account email |
+| `APPLE_TEAM_ID` | Apple Developer team id |
+| `APPLE_APP_PASSWORD` | App-specific password for notarization |
+
+Without the certificate secrets, the DMG is still built and uploaded but is
+unsigned. macOS Gatekeeper will block a downloaded unsigned app until the user
+right-clicks it and chooses **Open**. Add the secrets before calling a release
+"one-click installable".
+
+The script bundles the MIT, Slint royalty-free, font OFL and Lucide ISC notices
+under `SimRack.app/Contents/Resources/licenses/`. To test the packaging locally
+without a release build for both architectures:
+
+```sh
+# Apple Silicon; use x86_64-apple-darwin on an Intel Mac
+SIMRACK_ARCHS="aarch64-apple-darwin" scripts/release/macos.sh
+open dist/SimRack.app
+```

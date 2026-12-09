@@ -1,0 +1,101 @@
+name: Desktop DMG
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-dmg-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dmg:
+    runs-on: macos-latest
+    env:
+      APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@1.96.0
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Import Developer ID certificate
+        if: env.APPLE_CERTIFICATE_P12_BASE64 != ''
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/simrack-signing.keychain-db"
+          password="$(uuidgen)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          echo "$APPLE_CERTIFICATE_P12_BASE64" | base64 -D > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" \
+            -k "$keychain" \
+            -P "$APPLE_CERTIFICATE_PASSWORD" \
+            -T /usr/bin/codesign
+          security set-key-partition-list \
+            -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain"
+          identity="$(security find-identity -v -p codesigning "$keychain" \
+            | awk '/Developer ID Application/ { print $2; exit }')"
+          if [[ -z "$identity" ]]; then
+            echo "no Developer ID Application identity found" >&2
+            exit 1
+          fi
+          echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+          echo "KEYCHAIN_PATH=$keychain" >> "$GITHUB_ENV"
+
+      - name: Build app and DMG
+        env:
+          SIMRACK_ARCHS: aarch64-apple-darwin x86_64-apple-darwin
+        run: scripts/release/macos.sh
+
+      - name: Verify package
+        run: |
+          set -euo pipefail
+          lipo -info dist/SimRack.app/Contents/MacOS/simrack-desktop
+          lipo -info dist/SimRack.app/Contents/MacOS/simrack
+          plutil -lint dist/SimRack.app/Contents/Info.plist
+          test -f dist/SimRack.app/Contents/Resources/licenses/LICENSE
+          test -f dist/SimRack.app/Contents/Resources/licenses/LicenseRef-Slint-Royalty-free-2.0.md
+          hdiutil verify dist/SimRack-*.dmg
+          cat dist/SimRack-*.dmg.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SimRack-dmg-${{ github.run_number }}
+          path: |
+            dist/SimRack-*.dmg
+            dist/SimRack-*.dmg.sha256
+          if-no-files-found: error
+
+      - name: Publish tagged release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --generate-notes --title "SimRack $tag"
+          fi
+          gh release upload "$tag" \
+            dist/SimRack-*.dmg \
+            dist/SimRack-*.dmg.sha256 \
+            --clobber
+
+      - name: Remove signing keychain
+        if: always() && env.KEYCHAIN_PATH != ''
+        run: security delete-keychain "$KEYCHAIN_PATH" || true
