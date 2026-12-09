@@ -193,6 +193,8 @@ export component DeviceWizard inherits Rectangle {
 
     in property <bool> image-installed: true;
     in property <bool> download-needed: false;
+    in property <bool> ios-download-available: false;
+    in property <bool> ios-has-downloads: false;
     in property <bool> downloading: false;
     in property <float> download-progress: 0;
     in property <string> download-state: "";
@@ -212,6 +214,7 @@ export component DeviceWizard inherits Rectangle {
     callback ram-changed(float);
     callback storage-changed(float);
     callback download();
+    callback download-ios();
     callback cancel-download();
     callback back();
     callback next();
@@ -443,21 +446,56 @@ export component DeviceWizard inherits Rectangle {
                             }
                         }
 
+                        if root.image-options.length == 0 : Text {
+                            text: root.platform == "ios"
+                                ? "No iOS runtime is installed. Download one with Xcode to create a simulator."
+                                : "No system image matches this Mac's architecture.";
+                            color: Theme.text-muted;
+                            font-family: Theme.font-ui;
+                            font-size: Theme.type-caption;
+                            wrap: word-wrap;
+                        }
+
+                        if root.platform == "ios" && root.ios-download-available && !root.ios-has-downloads && !root.downloading : HorizontalLayout {
+                            spacing: Theme.space-12;
+
+                            Key {
+                                width: 220px;
+                                height: 64px;
+                                label: "Download iOS runtime";
+                                hint: "Uses Xcode";
+                                primary: true;
+                                clicked => { root.download-ios(); }
+                            }
+
+                            Text {
+                                vertical-stretch: 1;
+                                text: "Downloads the latest iOS simulator runtime and adds it to this list.";
+                                color: Theme.text-muted;
+                                font-family: Theme.font-ui;
+                                font-size: Theme.type-caption;
+                                vertical-alignment: center;
+                                wrap: word-wrap;
+                            }
+                        }
+
                         if root.download-needed && !root.downloading : HorizontalLayout {
                             spacing: Theme.space-12;
 
                             Key {
                                 width: 220px;
                                 height: 64px;
-                                label: "Download image";
-                                hint: "Stays on this screen";
+                                label: root.platform == "ios" ? "Download runtime" : "Download image";
+                                hint: root.platform == "ios" ? "Uses Xcode" : "Stays on this screen";
                                 primary: true;
                                 clicked => { root.download(); }
                             }
 
                             Text {
                                 vertical-stretch: 1;
-                                text: "Create stays disabled until this image is installed.";
+                                text: root.platform == "ios"
+                                    ? "Create stays disabled until this runtime is installed."
+                                    : "Create stays disabled until this image is installed.";
                                 color: Theme.text-muted;
                                 font-family: Theme.font-ui;
                                 font-size: Theme.type-caption;

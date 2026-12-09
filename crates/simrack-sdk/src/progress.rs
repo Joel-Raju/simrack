@@ -102,7 +102,10 @@ fn size_and_speed(line: &str) -> (u64, Option<u64>) {
 
     for (index, token) in tokens.iter().enumerate() {
         let Some((number, unit, is_speed)) = value_token(token).or_else(|| {
-            let number = token.parse::<f64>().ok()?;
+            let number = token
+                .trim_start_matches(|ch: char| !(ch.is_ascii_digit() || ch == '.'))
+                .parse::<f64>()
+                .ok()?;
             let next = tokens.get(index + 1)?;
             let (unit, is_speed) = unit_token(next)?;
             Some((number, unit, is_speed))
@@ -114,7 +117,7 @@ fn size_and_speed(line: &str) -> (u64, Option<u64>) {
         };
         if is_speed {
             speed = Some(total);
-        } else if total > 0 {
+        } else if bytes == 0 && total > 0 {
             bytes = total;
         }
     }
@@ -123,6 +126,7 @@ fn size_and_speed(line: &str) -> (u64, Option<u64>) {
 }
 
 fn value_token(token: &str) -> Option<(f64, &'static str, bool)> {
+    let token = token.trim_start_matches(|ch: char| !(ch.is_ascii_digit() || ch == '.'));
     let split = token
         .find(|ch: char| !(ch.is_ascii_digit() || ch == '.'))
         .unwrap_or(token.len());
@@ -136,6 +140,7 @@ fn value_token(token: &str) -> Option<(f64, &'static str, bool)> {
 
 fn unit_token(token: &str) -> Option<(&'static str, bool)> {
     let upper = token.to_ascii_uppercase();
+    let upper = upper.trim_matches(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '/'));
     let is_speed = upper.ends_with("/S");
     let unit = match upper.trim_end_matches("/S") {
         "B" => "B",
@@ -212,6 +217,17 @@ mod tests {
         assert!((updates[2].progress.unwrap() - 0.75).abs() < 0.001);
         assert!(updates[3].finalizing);
         assert_eq!(updates[3].progress, Some(1.0));
+    }
+
+    #[test]
+    fn xcodebuild_carriage_return_line_parses() {
+        let update = parse_xcodebuild_line(
+            "Downloading iOS 26.2 Simulator (23C52) (arm64): 5.7% (480.1 MB of 8.39 GB)",
+        )
+        .expect("progress");
+        assert!((update.progress.unwrap() - 0.057).abs() < 0.001);
+        assert_eq!(update.bytes, (480.1 * 1024.0 * 1024.0) as u64);
+        assert!(!update.finalizing);
     }
 
     #[test]

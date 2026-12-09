@@ -4345,6 +4345,8 @@ dependencies = [
 name = "simrack-sdk"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
  "simrack-android",
  "simrack-core",
  "simrack-proc",

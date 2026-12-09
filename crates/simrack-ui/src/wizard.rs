@@ -392,19 +392,47 @@ impl WizardModel {
     pub fn downloading(&self) -> bool {
         self.download
             .as_ref()
-            .is_some_and(|download| download.failed.is_none() && !self.image_installed())
+            .is_some_and(|download| download.failed.is_none())
     }
 
     pub fn start_download(&mut self) -> bool {
         if !self.download_needed() || self.downloading() {
             return false;
         }
+        self.begin_download();
+        true
+    }
+
+    /// iOS runtimes are downloaded with Xcode rather than picked from an
+    /// installed image list, so this action does not need a selected image.
+    pub fn ios_download_available(&self) -> bool {
+        self.platform == Platform::Ios
+    }
+
+    /// True when the catalog already has rows that can be downloaded. In that
+    /// case the per-row action is enough and no generic fallback button is
+    /// needed.
+    pub fn ios_has_downloads(&self) -> bool {
+        self.catalog
+            .images(Platform::Ios)
+            .iter()
+            .any(|image| !image.installed)
+    }
+
+    pub fn start_ios_download(&mut self) -> bool {
+        if !self.ios_download_available() || self.downloading() {
+            return false;
+        }
+        self.begin_download();
+        true
+    }
+
+    fn begin_download(&mut self) {
         self.download = Some(DownloadStatus {
             progress_percent: 0,
             finalizing: false,
             failed: None,
         });
-        true
     }
 
     pub fn update_download(&mut self, progress: f32, finalizing: bool) {
@@ -446,6 +474,58 @@ impl WizardModel {
         self.download = None;
     }
 
+    /// Replace the catalog after a runtime download and select the newest
+    /// installed runtime. Used by the iOS download flow, where the new runtime
+    /// only appears after `simctl` is queried again.
+    pub fn apply_catalog(&mut self, catalog: WizardCatalog) {
+        self.catalog = catalog;
+
+        let hardware = self.catalog.profiles(self.platform);
+        if !self
+            .hardware
+            .as_deref()
+            .is_some_and(|id| hardware.iter().any(|profile| profile.id == id))
+        {
+            self.hardware = default_profile(hardware).map(|profile| profile.id.clone());
+        }
+
+        let images = self.catalog.images(self.platform);
+        let keep_selection = self.platform != Platform::Ios
+            && self
+                .image
+                .as_deref()
+                .is_some_and(|id| images.iter().any(|image| image.id == id));
+        if !keep_selection {
+            self.image = default_image(images).map(|image| image.id.clone());
+        }
+
+        self.download = None;
+        self.refresh_auto_name();
+    }
+
+    /// Refresh the catalog after downloading a specific iOS runtime and select
+    /// that runtime when `simctl` now reports it.
+    pub fn apply_catalog_selecting(
+        &mut self,
+        catalog: WizardCatalog,
+        runtime_version: Option<&str>,
+    ) {
+        self.apply_catalog(catalog);
+        let Some(runtime_version) = runtime_version else {
+            return;
+        };
+        let selected = self
+            .catalog
+            .ios_images
+            .iter()
+            .find(|image| image.installed && image.caption == runtime_version)
+            .map(|image| image.id.clone());
+        if let Some(id) = selected {
+            self.image = Some(id);
+            self.refresh_auto_name();
+        }
+    }
+
     pub fn can_create(&self) -> bool {
         self.hardware.is_some()
             && self.image.is_some()
@@ -461,11 +541,11 @@ impl WizardModel {
         if self.hardware.is_none() {
             return "Choose a hardware profile.".to_string();
         }
-        if self.image.is_none() {
-            return "Choose a system image.".to_string();
-        }
         if self.downloading() {
             return "Wait for the download to finish.".to_string();
+        }
+        if self.image.is_none() {
+            return "Choose a system image.".to_string();
         }
         if !self.image_installed() {
             if let Some(download) = &self.download {
@@ -736,6 +816,96 @@ mod tests {
             request.runtime,
             "system-images;android-37;google_apis;arm64-v8a"
         );
+    }
+
+    #[test]
+    fn wizard_ios_runtime_download_refreshes_catalog() {
+        let mut empty = catalog();
+        empty.ios_images.clear();
+        let mut model = WizardModel::new(empty, Platform::Ios, WizardLimits::default());
+
+        assert!(model.ios_download_available());
+        assert!(model.selected_image_id().is_none());
+        assert!(!model.can_create());
+        assert!(model.start_ios_download());
+        assert!(model.downloading());
+        assert!(!model.can_create());
+        assert_eq!(model.create_reason(), "Wait for the download to finish.");
+
+        let mut refreshed = catalog();
+        refreshed.ios_images.insert(
+            0,
+            ImageOption {
+                id: "com.apple.CoreSimulator.SimRuntime.iOS-27-0".to_string(),
+                title: "iOS 27.0".to_string(),
+                caption: "27.0".to_string(),
+                api: None,
+                installed: true,
+                latest: true,
+            },
+        );
+        model.apply_catalog(refreshed);
+
+        assert!(!model.downloading());
+        assert_eq!(
+            model.selected_image_id(),
+            Some("com.apple.CoreSimulator.SimRuntime.iOS-27-0")
+        );
+        assert!(model.can_create());
+        assert_eq!(model.name(), "iPhone 17 Pro iOS 27.0");
+    }
+
+    #[test]
+    fn wizard_refresh_selects_the_requested_ios_runtime() {
+        let mut refreshed = catalog();
+        refreshed.ios_images.insert(
+            0,
+            ImageOption {
+                id: "com.apple.CoreSimulator.SimRuntime.iOS-27-0".to_string(),
+                title: "iOS 27.0".to_string(),
+                caption: "27.0".to_string(),
+                api: None,
+                installed: true,
+                latest: true,
+            },
+        );
+        let mut model = model(Platform::Ios);
+        model.apply_catalog_selecting(refreshed.clone(), Some("26.2"));
+        assert_eq!(
+            model.selected_image_id(),
+            Some("com.apple.CoreSimulator.SimRuntime.iOS-26-2")
+        );
+
+        model.apply_catalog_selecting(refreshed, Some("27.0"));
+        assert_eq!(
+            model.selected_image_id(),
+            Some("com.apple.CoreSimulator.SimRuntime.iOS-27-0")
+        );
+    }
+
+    #[test]
+    fn wizard_ios_has_downloads_tracks_available_rows() {
+        let mut catalog = catalog();
+        let mut model = WizardModel::new(catalog.clone(), Platform::Ios, WizardLimits::default());
+        assert!(!model.ios_has_downloads());
+
+        catalog.ios_images.push(ImageOption {
+            id: "ios-runtime:27.2".to_string(),
+            title: "iOS 27.2".to_string(),
+            caption: "Download · 7.8 GB".to_string(),
+            api: None,
+            installed: false,
+            latest: false,
+        });
+        model.apply_catalog(catalog);
+        assert!(model.ios_has_downloads());
+    }
+
+    #[test]
+    fn wizard_ios_download_is_not_offered_on_android() {
+        let mut model = model(Platform::Android);
+        assert!(!model.ios_download_available());
+        assert!(!model.start_ios_download());
     }
 
     #[test]

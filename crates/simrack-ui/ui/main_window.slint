@@ -147,6 +147,8 @@ export component MainWindow inherits Window {
     in property <float> wizard-storage-max-gib: 64;
     in property <bool> wizard-image-installed: true;
     in property <bool> wizard-download-needed: false;
+    in property <bool> wizard-ios-download-available: false;
+    in property <bool> wizard-ios-has-downloads: false;
     in property <bool> wizard-downloading: false;
     in property <float> wizard-download-progress: 0;
     in property <string> wizard-download-state: "";
@@ -165,6 +167,7 @@ export component MainWindow inherits Window {
     callback wizard-ram-changed(float);
     callback wizard-storage-changed(float);
     callback wizard-download();
+    callback wizard-download-ios();
     callback wizard-cancel-download();
     callback wizard-back();
     callback wizard-next();
@@ -475,6 +478,8 @@ export component MainWindow inherits Window {
         storage-max-gib: root.wizard-storage-max-gib;
         image-installed: root.wizard-image-installed;
         download-needed: root.wizard-download-needed;
+        ios-download-available: root.wizard-ios-download-available;
+        ios-has-downloads: root.wizard-ios-has-downloads;
         downloading: root.wizard-downloading;
         download-progress: root.wizard-download-progress;
         download-state: root.wizard-download-state;
@@ -495,6 +500,7 @@ export component MainWindow inherits Window {
         ram-changed(value) => { root.wizard-ram-changed(value); }
         storage-changed(value) => { root.wizard-storage-changed(value); }
         download => { root.wizard-download(); }
+        download-ios => { root.wizard-download-ios(); }
         cancel-download => { root.wizard-cancel-download(); }
         back => { root.wizard-back(); }
         next => { root.wizard-next(); }

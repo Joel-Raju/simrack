@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use serde::Deserialize;
 use simrack_android::AndroidSdk;
 use simrack_core::SimError;
 use simrack_proc::{ToolCommand, ToolRunner};
@@ -14,6 +15,59 @@ use crate::progress::{parse_sdkmanager_line, parse_xcodebuild_line};
 
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(3600);
 const LICENSE_TIMEOUT: Duration = Duration::from_secs(120);
+const IOS_RUNTIME_INDEX: &str =
+    "https://devimages-cdn.apple.com/downloads/xcode/simulators/index2.dvtdownloadableindex";
+const IOS_PLATFORM: &str = "com.apple.platform.iphoneos";
+
+/// One stable iOS simulator runtime that Apple's index says can be downloaded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IosRuntimeDownload {
+    pub version: String,
+    pub build: String,
+    pub size: u64,
+}
+
+#[derive(Debug, Deserialize)]
+struct DownloadableIndex {
+    #[serde(default)]
+    downloadables: Vec<Downloadable>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Downloadable {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    platform: String,
+    #[serde(default)]
+    category: String,
+    #[serde(default)]
+    content_type: String,
+    #[serde(default)]
+    file_size: u64,
+    #[serde(default)]
+    architectures: Vec<String>,
+    simulator_version: Option<SimulatorVersion>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SimulatorVersion {
+    #[serde(default)]
+    version: String,
+    #[serde(default)]
+    build_update: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SdkEntry {
+    #[serde(default)]
+    platform: String,
+    #[serde(default)]
+    sdk_version: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DownloadKind {
@@ -106,7 +160,15 @@ impl DownloadManager {
 
     /// Discover `sdkmanager`; a missing SDK is reported when a method runs.
     pub fn from_env(runner: Arc<dyn ToolRunner>) -> Self {
-        let sdk = AndroidSdk::discover();
+        Self::from_env_with_override(None, runner)
+    }
+
+    /// Discover `sdkmanager` under an explicit SDK root, as chosen in Settings.
+    pub fn from_env_with_override(
+        override_root: Option<&std::path::Path>,
+        runner: Arc<dyn ToolRunner>,
+    ) -> Self {
+        let sdk = AndroidSdk::discover_with_override(override_root);
         let disk_path = sdk.root.clone().unwrap_or_else(std::env::temp_dir);
         Self {
             runner,
@@ -179,6 +241,66 @@ impl DownloadManager {
             text.push_str(&output.stderr_lossy());
         }
         Ok(text)
+    }
+
+    /// Stable iOS simulator runtimes Apple currently serves for this Xcode.
+    ///
+    /// Apple's downloadable index is a plist. `plutil` converts it to JSON so
+    /// the parser stays small and does not need a plist dependency.
+    pub async fn available_ios_runtimes(&self) -> Result<Vec<IosRuntimeDownload>, SimError> {
+        let index = self
+            .runner
+            .run(
+                ToolCommand::new("curl")
+                    .args(["-fsSL", IOS_RUNTIME_INDEX])
+                    .timeout(Duration::from_secs(60)),
+            )
+            .await?;
+        if !index.success() {
+            return Err(SimError::NonZeroExit {
+                code: index.status,
+                stderr: index.stderr_lossy(),
+            });
+        }
+
+        let json = self
+            .runner
+            .run(
+                ToolCommand::new("plutil")
+                    .args(["-convert", "json", "-o", "-", "-"])
+                    .stdin(index.stdout),
+            )
+            .await?;
+        if !json.success() {
+            return Err(SimError::NonZeroExit {
+                code: json.status,
+                stderr: json.stderr_lossy(),
+            });
+        }
+
+        let index: DownloadableIndex = serde_json::from_slice(&json.stdout).map_err(|error| {
+            SimError::Parse(format!("invalid simulator runtime index: {error}"))
+        })?;
+        let sdk_major = self.ios_sdk_major().await;
+
+        Ok(select_available_ios_runtimes(&index, sdk_major))
+    }
+
+    async fn ios_sdk_major(&self) -> Option<u32> {
+        let output = self
+            .runner
+            .run(ToolCommand::new("xcodebuild").args(["-showsdks", "-json"]))
+            .await
+            .ok()?;
+        if !output.success() {
+            return None;
+        }
+        let entries: Vec<SdkEntry> = serde_json::from_slice(&output.stdout).ok()?;
+        let version = entries
+            .iter()
+            .find(|entry| entry.platform == "iphonesimulator")
+            .map(|entry| entry.sdk_version.as_str())?;
+        version.split('.').next()?.parse().ok()
     }
 
     pub async fn install_android(
@@ -263,14 +385,15 @@ impl DownloadManager {
     pub async fn download_ios(
         &self,
         platform: &str,
+        version: Option<&str>,
         cancel: Arc<Notify>,
         mut on_event: impl FnMut(DownloadEvent),
     ) -> Result<Download, SimError> {
-        let command = ToolCommand::new("xcrun")
-            .args(["xcodebuild", "-downloadPlatform", platform])
-            .timeout(DOWNLOAD_TIMEOUT);
+        let command = ios_download_command(platform, version);
         let mut download = Download {
-            id: format!("ios-{platform}"),
+            id: version
+                .map(|version| format!("ios-{platform}-{version}"))
+                .unwrap_or_else(|| format!("ios-{platform}")),
             kind: DownloadKind::IosPlatform(platform.to_string()),
             progress: None,
             bytes: 0,
@@ -322,6 +445,116 @@ impl DownloadManager {
             })
         }
     }
+}
+
+fn ios_download_command(platform: &str, version: Option<&str>) -> ToolCommand {
+    let mut command = ToolCommand::new("xcrun")
+        .args(["xcodebuild", "-downloadPlatform", platform])
+        .timeout(DOWNLOAD_TIMEOUT);
+    if let Some(version) = version {
+        command = command.args(["-buildVersion", version]);
+    }
+    command
+}
+
+fn select_available_ios_runtimes(
+    index: &DownloadableIndex,
+    sdk_major: Option<u32>,
+) -> Vec<IosRuntimeDownload> {
+    let native_arch = if std::env::consts::ARCH == "aarch64" {
+        "arm64"
+    } else {
+        "x86_64"
+    };
+    let latest_stable_major = index
+        .downloadables
+        .iter()
+        .filter(|item| is_stable_ios_runtime(item))
+        .filter_map(|item| runtime_version(item))
+        .filter_map(version_major)
+        .max();
+    let sdk_major = sdk_major.or(latest_stable_major);
+
+    // Iterate backwards so a later index entry wins when Apple republishes the
+    // same OS version. Prefer the native-only image over the larger universal.
+    let mut selected: std::collections::BTreeMap<String, (bool, IosRuntimeDownload)> =
+        std::collections::BTreeMap::new();
+    for item in index.downloadables.iter().rev() {
+        if !is_stable_ios_runtime(item) || item.content_type == "package" {
+            continue;
+        }
+        let Some(version) = runtime_version(item) else {
+            continue;
+        };
+        if !matches_sdk_generation(version, sdk_major) {
+            continue;
+        }
+        if !item.architectures.iter().any(|arch| arch == native_arch) {
+            continue;
+        }
+        let native_only = item.architectures.len() == 1;
+        let entry = IosRuntimeDownload {
+            version: version.to_string(),
+            build: item
+                .simulator_version
+                .as_ref()
+                .map(|version| version.build_update.clone())
+                .unwrap_or_default(),
+            size: item.file_size,
+        };
+        match selected.get(&entry.version) {
+            Some((true, _)) => {}
+            _ => {
+                selected.insert(entry.version.clone(), (native_only, entry));
+            }
+        }
+    }
+
+    let mut runtimes: Vec<IosRuntimeDownload> =
+        selected.into_values().map(|(_, runtime)| runtime).collect();
+    runtimes.sort_by_key(|runtime| std::cmp::Reverse(version_parts(&runtime.version)));
+    runtimes
+}
+
+fn is_stable_ios_runtime(item: &Downloadable) -> bool {
+    let lower = item.name.to_ascii_lowercase();
+    item.platform == IOS_PLATFORM
+        && item.category == "simulator"
+        && item.simulator_version.is_some()
+        && !lower.contains("beta")
+        && !lower.contains("release candidate")
+        && !lower.contains("seed")
+        && !lower.contains("internal")
+}
+
+fn runtime_version(item: &Downloadable) -> Option<&str> {
+    item.simulator_version
+        .as_ref()
+        .map(|version| version.version.as_str())
+        .filter(|version| !version.is_empty())
+}
+
+fn version_major(version: &str) -> Option<u32> {
+    version.split('.').next()?.parse().ok()
+}
+
+fn matches_sdk_generation(version: &str, sdk_major: Option<u32>) -> bool {
+    let Some(sdk_major) = sdk_major else {
+        return true;
+    };
+    version_major(version)
+        .is_some_and(|major| major == sdk_major || major.saturating_add(1) == sdk_major)
+}
+
+fn version_parts(version: &str) -> (u32, u32, u32) {
+    let mut parts = version
+        .split('.')
+        .map(|part| part.parse::<u32>().unwrap_or(0));
+    (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    )
 }
 
 fn license_required(text: &str) -> bool {
@@ -446,6 +679,62 @@ mod tests {
         assert!(images[0].installed);
         assert_eq!(images[0].api, 36);
         assert_eq!(images[0].abi, "arm64-v8a");
+    }
+
+    #[test]
+    fn ios_download_uses_xcodebuild() {
+        let command = ios_download_command("iOS", None);
+        assert_eq!(command.program, PathBuf::from("xcrun"));
+        let args: Vec<String> = command
+            .args
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(args, ["xcodebuild", "-downloadPlatform", "iOS"]);
+        assert_eq!(command.timeout, DOWNLOAD_TIMEOUT);
+
+        let versioned = ios_download_command("iOS", Some("26.2"));
+        let args: Vec<String> = versioned
+            .args
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            args,
+            [
+                "xcodebuild",
+                "-downloadPlatform",
+                "iOS",
+                "-buildVersion",
+                "26.2"
+            ]
+        );
+    }
+
+    #[test]
+    fn ios_runtime_index_filters_stable_native_builds() {
+        let index: DownloadableIndex = serde_json::from_str(
+            r#"{
+                "downloadables": [
+                    {"name":"iOS 26.2 Simulator Runtime","platform":"com.apple.platform.iphoneos","category":"simulator","contentType":"cryptexDiskImage","fileSize":100,"architectures":["arm64","x86_64"],"simulatorVersion":{"version":"26.2","buildUpdate":"23C54"}},
+                    {"name":"iOS 26.2 Simulator Runtime","platform":"com.apple.platform.iphoneos","category":"simulator","contentType":"cryptexDiskImage","fileSize":80,"architectures":["arm64"],"simulatorVersion":{"version":"26.2","buildUpdate":"23C54"}},
+                    {"name":"iOS 27.2 beta Simulator Runtime","platform":"com.apple.platform.iphoneos","category":"simulator","contentType":"cryptexDiskImage","fileSize":80,"architectures":["arm64"],"simulatorVersion":{"version":"27.2","buildUpdate":"24B5089g"}},
+                    {"name":"iOS 25.4 Simulator Runtime","platform":"com.apple.platform.iphoneos","category":"simulator","contentType":"cryptexDiskImage","fileSize":70,"architectures":["arm64"],"simulatorVersion":{"version":"25.4","buildUpdate":"22E250"}},
+                    {"name":"tvOS 27.2 Simulator Runtime","platform":"com.apple.platform.appletvos","category":"simulator","contentType":"cryptexDiskImage","fileSize":60,"architectures":["arm64"],"simulatorVersion":{"version":"27.2","buildUpdate":"24K122"}}
+                ]
+            }"#,
+        )
+        .unwrap();
+
+        let runtimes = select_available_ios_runtimes(&index, Some(27));
+        assert_eq!(runtimes.len(), 1);
+        assert_eq!(runtimes[0].version, "26.2");
+        assert_eq!(runtimes[0].size, 80);
+
+        let all = select_available_ios_runtimes(&index, None);
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0].version, "26.2");
+        assert_eq!(all[1].version, "25.4");
     }
 
     #[test]

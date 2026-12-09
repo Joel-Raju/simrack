@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use simrack_core::SimError;
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -259,11 +259,35 @@ impl ToolRunner for RealRunner {
 
         let (sender, receiver) = mpsc::channel(64);
         tokio::spawn(async move {
-            let mut lines = BufReader::new(stdout).lines();
-            while let Ok(Some(line)) = lines.next_line().await {
-                if sender.send(line).await.is_err() {
-                    break;
+            let mut reader = BufReader::new(stdout);
+            let mut buffer = [0_u8; 4096];
+            let mut pending = Vec::new();
+            loop {
+                let read = match reader.read(&mut buffer).await {
+                    Ok(0) => break,
+                    Ok(read) => read,
+                    Err(_) => break,
+                };
+                for &byte in &buffer[..read] {
+                    // `xcodebuild` and `sdkmanager` redraw progress with a
+                    // carriage return. Treat both CR and LF as line ends so the
+                    // UI sees each update instead of one buffered blob.
+                    if byte == b'\n' || byte == b'\r' {
+                        if !pending.is_empty() {
+                            let line = String::from_utf8_lossy(&pending).into_owned();
+                            pending.clear();
+                            if sender.send(line).await.is_err() {
+                                return;
+                            }
+                        }
+                    } else {
+                        pending.push(byte);
+                    }
                 }
+            }
+            if !pending.is_empty() {
+                let line = String::from_utf8_lossy(&pending).into_owned();
+                let _ = sender.send(line).await;
             }
         });
 
@@ -655,6 +679,25 @@ mod tests {
     async fn stream_preserves_line_order() {
         let mut stream = RealRunner
             .spawn_stream(ToolCommand::new("printf").args(["%s\n", "a", "b", "c"]))
+            .await
+            .unwrap();
+
+        let mut lines = Vec::new();
+        while let Some(line) = stream.next_line().await {
+            lines.push(line);
+            if lines.len() == 3 {
+                break;
+            }
+        }
+
+        assert_eq!(lines, ["a", "b", "c"]);
+        let _ = stream.cancel().await;
+    }
+
+    #[tokio::test]
+    async fn stream_splits_carriage_return_progress() {
+        let mut stream = RealRunner
+            .spawn_stream(ToolCommand::new("printf").arg("a\rb\r\nc\n"))
             .await
             .unwrap();
 

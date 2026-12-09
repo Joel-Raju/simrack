@@ -38,7 +38,8 @@ use simrack_core::{
 };
 use simrack_proc::{RealRunner, ToolCommand, ToolRunner};
 use simrack_sdk::{
-    parse_df_available, Download, DownloadEvent, DownloadManager, DownloadState, LicenseChoice,
+    parse_df_available, Download, DownloadEvent, DownloadManager, DownloadState,
+    IosRuntimeDownload, LicenseChoice,
 };
 use simrack_ui::console::{console_capabilities, ConsoleModel};
 use simrack_ui::env::EnvModel;
@@ -433,6 +434,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_wizard_download(move || {
         if let Some(ui) = weak.upgrade() {
             start_wizard_download(&ui, LicenseChoice::Decline, &download_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let ios_download_handle = handle.clone();
+    ui.on_wizard_download_ios(move || {
+        if let Some(ui) = weak.upgrade() {
+            start_ios_runtime_download(&ui, &ios_download_handle);
         }
     });
 
@@ -3064,6 +3073,7 @@ fn update_ui(ui: &MainWindow, devices: &[Device]) {
 
 const WIZARD_MIB: u64 = 1024 * 1024;
 const WIZARD_GIB: u64 = 1024 * WIZARD_MIB;
+const IOS_RUNTIME_PREFIX: &str = "ios-runtime:";
 
 fn open_env_screen(ui: &MainWindow, handle: &Handle) {
     ui.set_env_open(true);
@@ -3469,6 +3479,8 @@ fn open_wizard(ui: &MainWindow, handle: &Handle) {
     ui.set_wizard_storage_max_gib(64.0);
     ui.set_wizard_image_installed(true);
     ui.set_wizard_download_needed(false);
+    ui.set_wizard_ios_download_available(false);
+    ui.set_wizard_ios_has_downloads(false);
     ui.set_wizard_downloading(false);
     ui.set_wizard_download_progress(0.0);
     ui.set_wizard_download_state("".into());
@@ -3525,24 +3537,49 @@ async fn load_wizard_catalog() -> Result<(WizardCatalog, HostResources), SimErro
     }
 
     let runner: Arc<dyn ToolRunner> = Arc::new(RealRunner);
-    let android_provider = simrack_android::AndroidProvider::from_env(runner.clone());
+    let sdk_path = CONFIG.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .and_then(|config| config.sdk_path.clone())
+    });
+    let android_provider = simrack_android::AndroidProvider::from_env_with_override(
+        sdk_path.as_deref().map(std::path::Path::new),
+        runner.clone(),
+    );
     let ios_provider = simrack_ios::IosProvider::new(runner.clone());
-    let (android, ios) = tokio::join!(android_provider.catalog(), ios_provider.catalog());
+    let manager = wizard_download_manager();
+    let (profiles, images, ios, available_ios) = tokio::join!(
+        android_provider.hardware_profiles(),
+        android_provider.system_images(),
+        ios_provider.catalog(),
+        manager.available_ios_runtimes()
+    );
 
     let mut catalog = WizardCatalog::default();
     let mut errors = Vec::new();
 
-    match android {
-        Ok(android) => {
-            let (profiles, images) = map_android_catalog(android);
-            catalog.android_profiles = profiles;
-            catalog.android_images = images;
+    match profiles {
+        Ok(profiles) => {
+            catalog.android_profiles = map_android_profiles(&profiles);
         }
-        Err(error) => errors.push(format!("Android: {error}")),
+        Err(error) => errors.push(format!("Android hardware: {error}")),
     }
+    match images {
+        Ok(images) => {
+            catalog.android_images = map_android_images(&images);
+        }
+        Err(error) => errors.push(format!("Android system images: {error}")),
+    }
+    let available_ios = match available_ios {
+        Ok(runtimes) => runtimes,
+        Err(error) => {
+            errors.push(format!("iOS runtime downloads: {error}"));
+            Vec::new()
+        }
+    };
     match ios {
         Ok(ios) => {
-            let (profiles, images) = map_ios_catalog(ios);
+            let (profiles, images) = map_ios_catalog(ios, &available_ios);
             catalog.ios_profiles = profiles;
             catalog.ios_images = images;
         }
@@ -3560,24 +3597,23 @@ async fn load_wizard_catalog() -> Result<(WizardCatalog, HostResources), SimErro
     Ok((catalog, host))
 }
 
-fn map_android_catalog(
-    catalog: simrack_android::AndroidCatalog,
-) -> (Vec<ProfileOption>, Vec<ImageOption>) {
-    let profiles = {
-        let mut profiles: Vec<ProfileOption> = catalog
-            .profiles
-            .iter()
-            .map(|profile| ProfileOption {
-                id: profile.id.clone(),
-                name: profile.name.clone(),
-            })
-            .collect();
-        profiles.sort_by_key(|profile| (profile_rank(&profile.id), profile.id.clone()));
-        profiles
-    };
+fn map_android_profiles(profiles: &[simrack_android::HardwareProfile]) -> Vec<ProfileOption> {
+    let mut profiles: Vec<ProfileOption> = profiles
+        .iter()
+        .map(|profile| ProfileOption {
+            id: profile.id.clone(),
+            name: profile.name.clone(),
+        })
+        .collect();
+    profiles.sort_by_key(|profile| (profile_rank(&profile.id), profile.id.clone()));
+    profiles
+}
 
-    let mut images: Vec<ImageOption> = catalog
-        .images_for_host()
+fn map_android_images(images: &[simrack_android::SystemImage]) -> Vec<ImageOption> {
+    let host_abi = simrack_android::host_abi();
+    let mut images: Vec<ImageOption> = images
+        .iter()
+        .filter(|image| image.abi == host_abi)
         .map(|image| ImageOption {
             id: image.package.clone(),
             title: format!("API {} · {}", image.api, variant_label(&image.variant)),
@@ -3593,11 +3629,13 @@ fn map_android_catalog(
             .cmp(&left.installed)
             .then_with(|| right.api.cmp(&left.api))
     });
-
-    (profiles, images)
+    images
 }
 
-fn map_ios_catalog(catalog: simrack_ios::IosCatalog) -> (Vec<ProfileOption>, Vec<ImageOption>) {
+fn map_ios_catalog(
+    catalog: simrack_ios::IosCatalog,
+    available: &[IosRuntimeDownload],
+) -> (Vec<ProfileOption>, Vec<ImageOption>) {
     let profiles = {
         let mut profiles: Vec<ProfileOption> = catalog
             .device_types
@@ -3615,7 +3653,7 @@ fn map_ios_catalog(catalog: simrack_ios::IosCatalog) -> (Vec<ProfileOption>, Vec
         profiles
     };
 
-    let mut images: Vec<ImageOption> = catalog
+    let mut installed: Vec<ImageOption> = catalog
         .runtimes
         .iter()
         .filter(|runtime| {
@@ -3638,9 +3676,44 @@ fn map_ios_catalog(catalog: simrack_ios::IosCatalog) -> (Vec<ProfileOption>, Vec
             latest: false,
         })
         .collect();
-    images.sort_by_key(|image| std::cmp::Reverse(version_rank(&image.caption)));
+    installed.sort_by_key(|image| std::cmp::Reverse(version_rank(&image.caption)));
 
+    let installed_versions: std::collections::HashSet<&str> = catalog
+        .runtimes
+        .iter()
+        .filter(|runtime| {
+            runtime.platform.eq_ignore_ascii_case("iOS") || runtime.identifier.contains(".iOS-")
+        })
+        .map(|runtime| runtime.version.as_str())
+        .collect();
+
+    let downloadable = available
+        .iter()
+        .filter(|runtime| !installed_versions.contains(runtime.version.as_str()))
+        .map(|runtime| ImageOption {
+            id: format!("{IOS_RUNTIME_PREFIX}{}", runtime.version),
+            title: format!("iOS {}", runtime.version),
+            caption: format!("Download · {}", human_size(runtime.size)),
+            api: None,
+            installed: false,
+            latest: false,
+        });
+
+    let images = installed.into_iter().chain(downloadable).collect();
     (profiles, images)
+}
+
+fn human_size(bytes: u64) -> String {
+    const GB: f64 = 1024.0 * 1024.0 * 1024.0;
+    const MB: f64 = 1024.0 * 1024.0;
+    let bytes = bytes as f64;
+    if bytes >= GB {
+        format!("{:.1} GB", bytes / GB)
+    } else if bytes >= MB {
+        format!("{:.0} MB", bytes / MB)
+    } else {
+        format!("{bytes:.0} B")
+    }
 }
 
 fn profile_rank(id: &str) -> u8 {
@@ -3805,6 +3878,8 @@ fn apply_wizard(ui: &MainWindow) {
 
         ui.set_wizard_image_installed(model.image_installed());
         ui.set_wizard_download_needed(model.download_needed());
+        ui.set_wizard_ios_download_available(model.ios_download_available());
+        ui.set_wizard_ios_has_downloads(model.ios_has_downloads());
         ui.set_wizard_downloading(model.downloading());
 
         let (progress, state, error) = match model.download() {
@@ -3851,16 +3926,42 @@ fn cancel_wizard_download() {
     }
 }
 
+fn wizard_download_manager() -> DownloadManager {
+    let sdk_path = CONFIG.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .and_then(|config| config.sdk_path.clone())
+    });
+    DownloadManager::from_env_with_override(
+        sdk_path.as_deref().map(std::path::Path::new),
+        Arc::new(RealRunner),
+    )
+}
+
 fn start_wizard_download(ui: &MainWindow, choice: LicenseChoice, handle: &Handle) {
-    let package = WIZARD.with(|slot| {
+    let request = WIZARD.with(|slot| {
         let mut slot = slot.borrow_mut();
         let model = slot.as_mut()?;
+        let platform = model.platform();
+        let image = model.selected_image_id().map(str::to_string);
         if !model.start_download() {
             return None;
         }
-        model.selected_image_id().map(str::to_string)
+        Some((platform, image))
     });
-    let Some(package) = package else {
+    let Some((platform, image)) = request else {
+        return;
+    };
+
+    if platform == Platform::Ios {
+        let version = image
+            .as_deref()
+            .and_then(|id| id.strip_prefix(IOS_RUNTIME_PREFIX))
+            .map(str::to_string);
+        run_ios_download(ui, version, handle);
+        return;
+    }
+    let Some(package) = image else {
         return;
     };
 
@@ -3873,7 +3974,7 @@ fn start_wizard_download(ui: &MainWindow, choice: LicenseChoice, handle: &Handle
     let weak = ui.as_weak();
     let handle = handle.clone();
     handle.spawn(async move {
-        let manager = DownloadManager::from_env(Arc::new(RealRunner));
+        let manager = wizard_download_manager();
         let license_text = Arc::new(std::sync::Mutex::new(None::<String>));
         let license_slot = license_text.clone();
         let progress_weak = weak.clone();
@@ -3920,6 +4021,112 @@ fn start_wizard_download(ui: &MainWindow, choice: LicenseChoice, handle: &Handle
                             model.mark_image_installed();
                         }
                     });
+                    apply_wizard(&ui);
+                }
+                Ok(download) if download.state == DownloadState::Cancelled => {
+                    WIZARD.with(|slot| {
+                        if let Some(model) = slot.borrow_mut().as_mut() {
+                            model.download_cancelled();
+                        }
+                    });
+                    apply_wizard(&ui);
+                }
+                Ok(download) => {
+                    WIZARD.with(|slot| {
+                        if let Some(model) = slot.borrow_mut().as_mut() {
+                            model.download_failed(format!("{}", download.state));
+                        }
+                    });
+                    apply_wizard(&ui);
+                }
+                Err(error) => {
+                    WIZARD.with(|slot| {
+                        if let Some(model) = slot.borrow_mut().as_mut() {
+                            model.download_failed(format!("{error}"));
+                        }
+                    });
+                    apply_wizard(&ui);
+                }
+            }
+        });
+    });
+}
+
+fn start_ios_runtime_download(ui: &MainWindow, handle: &Handle) {
+    let started = WIZARD.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let Some(model) = slot.as_mut() else {
+            return false;
+        };
+        model.start_ios_download()
+    });
+    if started {
+        run_ios_download(ui, None, handle);
+    }
+}
+
+fn run_ios_download(ui: &MainWindow, version: Option<String>, handle: &Handle) {
+    apply_wizard(ui);
+    let cancel = Arc::new(Notify::new());
+    WIZARD_CANCEL.with(|slot| {
+        *slot.borrow_mut() = Some(cancel.clone());
+    });
+
+    let weak = ui.as_weak();
+    let handle = handle.clone();
+    handle.spawn(async move {
+        let manager = wizard_download_manager();
+        let progress_weak = weak.clone();
+        let requested_version = version.clone();
+        let result = manager
+            .download_ios("iOS", version.as_deref(), cancel, move |event| {
+                if let DownloadEvent::Update(download) = event {
+                    push_wizard_download(progress_weak.clone(), download);
+                }
+            })
+            .await;
+
+        let completed =
+            matches!(&result, Ok(download) if download.state == DownloadState::Completed);
+        let refreshed = if completed {
+            Some(load_wizard_catalog().await)
+        } else {
+            None
+        };
+
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            WIZARD_CANCEL.with(|slot| {
+                slot.borrow_mut().take();
+            });
+            match result {
+                Ok(download) if download.state == DownloadState::Completed => {
+                    let reason = match refreshed {
+                        Some(Ok((catalog, _))) => {
+                            WIZARD.with(|slot| {
+                                if let Some(model) = slot.borrow_mut().as_mut() {
+                                    model.apply_catalog_selecting(
+                                        catalog,
+                                        requested_version.as_deref(),
+                                    );
+                                }
+                            });
+                            None
+                        }
+                        Some(Err(error)) => Some(format!(
+                            "The runtime downloaded, but the list could not refresh: {error}"
+                        )),
+                        None => None,
+                    };
+                    if let Some(reason) = reason {
+                        WIZARD.with(|slot| {
+                            if let Some(model) = slot.borrow_mut().as_mut() {
+                                model.download_failed(reason);
+                            }
+                        });
+                    }
                     apply_wizard(&ui);
                 }
                 Ok(download) if download.state == DownloadState::Cancelled => {
@@ -4289,4 +4496,47 @@ fn refresh_console(ui: &MainWindow) {
         .and_then(|device| CAMERA_STATE.with(|map| map.borrow().get(&device.id).cloned()))
         .unwrap_or_else(|| "emulated".to_string());
     ui.set_camera_mode(camera_mode.into());
+}
+
+#[cfg(test)]
+mod ios_catalog_tests {
+    use super::*;
+
+    #[test]
+    fn installed_and_available_ios_runtimes_are_merged() {
+        let catalog = simrack_ios::IosCatalog {
+            device_types: vec![simrack_ios::IosDeviceType {
+                identifier: "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro".to_string(),
+                name: "iPhone 17 Pro".to_string(),
+            }],
+            runtimes: vec![simrack_ios::IosRuntime {
+                identifier: "com.apple.CoreSimulator.SimRuntime.iOS-26-2".to_string(),
+                name: "iOS 26.2".to_string(),
+                version: "26.2".to_string(),
+                platform: "iOS".to_string(),
+                is_available: true,
+            }],
+        };
+        let available = vec![
+            IosRuntimeDownload {
+                version: "26.2".to_string(),
+                build: "23C54".to_string(),
+                size: 8_000_000_000,
+            },
+            IosRuntimeDownload {
+                version: "27.2".to_string(),
+                build: "24B8117".to_string(),
+                size: 8_300_000_000,
+            },
+        ];
+
+        let (_, images) = map_ios_catalog(catalog, &available);
+        assert_eq!(images.len(), 2);
+        assert!(images[0].installed);
+        assert_eq!(images[0].title, "iOS 26.2");
+        assert!(!images[1].installed);
+        assert_eq!(images[1].title, "iOS 27.2");
+        assert_eq!(images[1].id, "ios-runtime:27.2");
+        assert!(images[1].caption.contains("7.7 GB"));
+    }
 }

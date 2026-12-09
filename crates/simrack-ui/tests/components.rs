@@ -168,6 +168,43 @@ fn palette_arrow_navigation_and_enter_choose() {
 }
 
 #[test]
+fn wizard_shows_the_ios_runtime_download_action() {
+    i_slint_backend_testing::init_no_event_loop();
+    let ui = simrack_ui::MainWindow::new().unwrap();
+    ui.set_wizard_open(true);
+    ui.set_wizard_loading(false);
+    ui.set_wizard_step(2);
+    ui.set_wizard_platform("ios".into());
+    ui.set_wizard_ios_download_available(true);
+    ui.set_wizard_downloading(false);
+    ui.show().unwrap();
+
+    ElementHandle::find_by_accessible_label(&ui, "Download iOS runtime")
+        .next()
+        .expect("the wizard offers an iOS runtime download");
+}
+
+#[test]
+fn wizard_hides_the_latest_runtime_action_when_downloadable_rows_exist() {
+    i_slint_backend_testing::init_no_event_loop();
+    let ui = simrack_ui::MainWindow::new().unwrap();
+    ui.set_wizard_open(true);
+    ui.set_wizard_loading(false);
+    ui.set_wizard_step(2);
+    ui.set_wizard_platform("ios".into());
+    ui.set_wizard_ios_download_available(true);
+    ui.set_wizard_ios_has_downloads(true);
+    ui.set_wizard_downloading(false);
+    ui.show().unwrap();
+
+    assert!(
+        ElementHandle::find_by_accessible_label(&ui, "Download iOS runtime")
+            .next()
+            .is_none()
+    );
+}
+
+#[test]
 fn main_window_renders_the_console_and_runtime_cards() {
     i_slint_backend_testing::init_no_event_loop();
     let ui = simrack_ui::MainWindow::new().unwrap();
