@@ -842,6 +842,7 @@ struct DeviceTypesResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
     use simrack_proc::{FakeResponse, FakeRunner};
     use std::ffi::OsString;
     use std::path::PathBuf;
@@ -855,6 +856,16 @@ mod tests {
     const DEVICETYPES_EMPTY: &str = include_str!("../tests/fixtures/simctl/devicetypes-empty.json");
     const DEVICES_EDGE: &str = include_str!("../tests/fixtures/simctl/devices-edge.json");
     const DEVICES_MALFORMED: &str = include_str!("../tests/fixtures/simctl/devices-malformed.json");
+
+    proptest! {
+        #[test]
+        fn simctl_json_parser_never_panics(bytes in prop::collection::vec(any::<u8>(), 0..2048)) {
+            let _ = parse_output::<DevicesResponse>(&bytes, "devices");
+            let _ = parse_output::<RuntimesResponse>(&bytes, "runtimes");
+            let _ = parse_output::<DeviceTypesResponse>(&bytes, "devicetypes");
+            let _ = parse_output::<serde_json::Value>(&bytes, "devices");
+        }
+    }
 
     fn command(subcommand: &str) -> ToolCommand {
         ToolCommand::new("xcrun").args(["simctl", "list", "-j", subcommand])

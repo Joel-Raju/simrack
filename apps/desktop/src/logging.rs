@@ -23,3 +23,12 @@ pub fn init(log_dir: &Path) -> bool {
         .try_init()
         .is_ok()
 }
+
+/// Log panics to the rolling file log before the default hook prints them.
+pub fn install_panic_hook() {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        tracing::error!(panic = %info, "application panicked");
+        default_hook(info);
+    }));
+}

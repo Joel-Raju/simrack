@@ -218,6 +218,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             paths.log_dir.display()
         );
     }
+    logging::install_panic_hook();
     // Register before any window is created: LaunchServices can deliver a
     // get-URL event as soon as the app finishes launching.
     url_scheme::install();

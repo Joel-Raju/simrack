@@ -193,6 +193,7 @@ fn mark_latest(images: &mut [SystemImage]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
     const SDKMANAGER_LIST: &str =
         include_str!("../tests/fixtures/android/catalog/sdkmanager-list.txt");
@@ -328,5 +329,18 @@ mod tests {
             .map(|image| image.package.as_str())
             .collect();
         assert_eq!(host, vec!["system-images;android-36;google_apis;arm64-v8a"]);
+    }
+    proptest! {
+        #[test]
+        fn sdkmanager_list_parser_never_panics(input in "\\PC{0,4096}") {
+            let images = parse_system_images(&input);
+            let mut packages = std::collections::HashSet::new();
+            for image in &images {
+                prop_assert!(image.package.contains(';'));
+                prop_assert!(!image.abi.is_empty());
+                prop_assert!(!image.version.is_empty());
+                prop_assert!(packages.insert(image.package.clone()));
+            }
+        }
     }
 }
