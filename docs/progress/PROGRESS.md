@@ -61,7 +61,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M8-01 Next.js app and shell (P0) | done | abe88dd | `pnpm turbo run lint typecheck build` 3 successful · `pnpm -F web start` served `/` (HTTP 200) · Lighthouse CI mobile 0.98 perf / 1.00 a11y / 1.00 SEO · `just verify` exit 0 |
 | M8-02 Landing page and tactile hero demo (P0 ·HUMAN gate) | done | 5a45574 | `pnpm turbo run lint typecheck build` 3 successful · axe 0 violations · Lighthouse mobile 0.94–0.96 perf / 1.00 a11y / 1.00 SEO (3 runs) · keyboard demo works (Enter/Space/ArrowRight) · visual approval in both themes (human-approved) · `just verify` exit 0 |
 | M8-03 Docs (P0) | done | 8ab4864 | `cargo xtask docs && git diff --exit-code` clean · `lychee apps/web/content --offline` 39 OK / 0 errors · `pnpm turbo run lint typecheck build` 3 successful · axe 0 violations on `/`, `/docs`, `/docs/getting-started`, `/docs/cli`, `/integrations/flutter` · `just verify` exit 0 |
-| M8-04 Download page and SEO (P0) | todo | | |
+| M8-04 Download page and SEO (P0) | in-progress | e91b119 | AUTO: `pnpm turbo run lint typecheck build` 3 successful · Lighthouse mobile `/` 0.92 + `/download` 0.97 perf, 1.00 a11y/SEO · axe 0 violations · `just verify` exit 0 · HUMAN: connect Vercel project + domain pending |
 | M9-01 Security and robustness review (P0) | todo | | |
 | M9-02 Packaging (P0) | todo | | |
 | M9-03 Sign and notarize (P0 ·HUMAN gate) | todo | | |
