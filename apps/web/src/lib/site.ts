@@ -6,9 +6,9 @@ const siteUrl =
 
 export const site = {
   name: "SimRack",
-  title: "SimRack — Every simulator, one rack",
+  title: "SimRack — Boot once. Run your stack.",
   description:
-    "A free, MIT-licensed macOS app for creating, booting and controlling iOS Simulators and Android emulators from one native console.",
+    "The macOS device layer for React Native, Expo, Flutter and Kotlin Multiplatform. Create, boot and control iOS Simulators and Android emulators, then hand off to your toolchain.",
   url: siteUrl,
   github: "https://github.com/Joel-Raju/simrack",
 } as const;

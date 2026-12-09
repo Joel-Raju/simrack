@@ -6,10 +6,10 @@ import { pageMetadata } from "@/lib/metadata";
 import styles from "@/styles/content.module.css";
 
 export const metadata = pageMetadata({
-  title: "SimRack — Every simulator, one rack",
-  socialTitle: "SimRack — Every simulator, one rack",
+  title: "SimRack — Boot once. Run your stack.",
+  socialTitle: "SimRack — Boot once. Run your stack.",
   description:
-    "SimRack is a native macOS app for creating, booting and controlling iOS Simulators and Android emulators from one console. Free and MIT licensed.",
+    "The macOS device layer for React Native, Expo, Flutter and Kotlin Multiplatform. Create, boot and control iOS Simulators and Android emulators, then hand off to your toolchain.",
   path: "/",
 });
 
@@ -22,7 +22,7 @@ const lifecycle = [
   {
     step: "02",
     title: "Boot",
-    copy: "Boot one device or a whole rack. State updates while the simulator starts, so the console is ready when the device is.",
+    copy: "Boot one device or a whole rack. State updates while the simulator starts, so your run command can connect immediately.",
   },
   {
     step: "03",
@@ -59,17 +59,20 @@ const integrations = [
   {
     href: "/integrations/react-native",
     name: "React Native and Expo",
-    copy: "Boot first, then run or open the Metro URL. One command covers both platforms.",
+    copy: "Boot first, then run or open the Metro URL. One device layer covers both platforms.",
+    command: 'simrack expo open "iPhone 17"',
   },
   {
     href: "/integrations/flutter",
     name: "Flutter",
-    copy: "Resolve the right device id and attach flutter run with hot reload keys intact.",
+    copy: "Resolve the simulator UDID or emulator serial and attach flutter run with hot reload intact.",
+    command: 'simrack flutter run "Pixel 9a"',
   },
   {
     href: "/integrations/kotlin-multiplatform",
     name: "Kotlin Multiplatform",
     copy: "Boot from Gradle with simrackBootIos and simrackBootAndroid before the app install.",
+    command: "./gradlew simrackBootIos",
   },
 ];
 
@@ -78,28 +81,55 @@ export default function HomePage() {
     <main id="main" className={styles.main}>
       <section className={`${styles.hero} ${styles.heroWide}`}>
         <div className={styles.heroCopy}>
-          <p className={styles.eyebrow}>macOS · iOS Simulator · Android emulator</p>
-          <h1 className={styles.title}>Every simulator, one rack.</h1>
+          <p className={styles.eyebrow}>React Native · Expo · Flutter · Kotlin Multiplatform</p>
+          <h1 className={styles.title}>Boot once. Run your stack.</h1>
           <p className={styles.lede}>
-            SimRack is a native console for the simulators already on your Mac. Create them, boot
-            them and drive them without memorising two toolchains.
+            SimRack is the macOS device layer for mobile developers. Create and boot iOS Simulators
+            and Android emulators, then hand the right device id to the toolchain you already use.
           </p>
           <div className={styles.actions}>
             <Link className={styles.button} href="/download">
-              Get SimRack
+              Download for macOS
             </Link>
-            <Link className={styles.secondary} href="/docs">
-              Read the docs
+            <Link className={styles.secondary} href="/integrations">
+              Integration guides
             </Link>
           </div>
+          <p className={styles.meta}>Free · MIT · macOS 13+ · No telemetry</p>
         </div>
         <HeroDemo />
       </section>
 
+      <section className={styles.section} aria-labelledby="integrations">
+        <div className={styles.sectionHeader}>
+          <h2 id="integrations">Your stack keeps its workflow</h2>
+          <p>
+            SimRack handles the device. React Native, Expo, Flutter and Kotlin Multiplatform keep
+            running the app.
+          </p>
+        </div>
+        <div className={styles.grid}>
+          {integrations.map((integration) => (
+            <article className={styles.card} key={integration.href}>
+              <h3>{integration.name}</h3>
+              <p>{integration.copy}</p>
+              <code className={styles.cardCode}>{integration.command}</code>
+              <Link className={styles.cardLink} href={integration.href}>
+                Read the {integration.name} guide
+              </Link>
+            </article>
+          ))}
+        </div>
+        <div className={styles.pageLinks}>
+          <Link href="/integrations">Browse all integration guides</Link>
+          <Link href="/docs/cli">Use the CLI in any script or CI job</Link>
+        </div>
+      </section>
+
       <section className={styles.section} aria-labelledby="lifecycle">
         <div className={styles.sectionHeader}>
-          <h2 id="lifecycle">Lifecycle</h2>
-          <p>One path from an empty rack to a clean shutdown.</p>
+          <h2 id="lifecycle">The device layer</h2>
+          <p>Create, boot, control and retire devices, then get back to your run command.</p>
         </div>
         <div className={styles.steps}>
           {lifecycle.map((item) => (
@@ -114,7 +144,7 @@ export default function HomePage() {
 
       <section className={styles.section} aria-labelledby="controls">
         <div className={styles.sectionHeader}>
-          <h2 id="controls">Controls</h2>
+          <h2 id="controls">Control the device, not the toolchain</h2>
           <p>Runtime actions stay close to the device they change.</p>
         </div>
         <div className={styles.grid}>
@@ -133,8 +163,8 @@ export default function HomePage() {
         <div className={styles.split}>
           <div>
             <div className={styles.sectionHeader}>
-              <h2 id="sdk">SDK downloads</h2>
-              <p>See the size before you commit the disk.</p>
+              <h2 id="sdk">Only download what you need</h2>
+              <p>Sizes first. Licenses explicit. No surprise SDK installs.</p>
             </div>
             <p className={styles.muted}>
               SimRack reads the Android SDK catalog, shows which packages are installed and
@@ -149,28 +179,10 @@ simrack sdk install system-images;android-36;google_apis;arm64-v8a`}</code>
         </div>
       </section>
 
-      <section className={styles.section} aria-labelledby="integrations">
-        <div className={styles.sectionHeader}>
-          <h2 id="integrations">Integrations</h2>
-          <p>Boot the device, then hand off to the toolchain you already use.</p>
-        </div>
-        <div className={styles.grid}>
-          {integrations.map((integration) => (
-            <article className={styles.card} key={integration.href}>
-              <h3>{integration.name}</h3>
-              <p>{integration.copy}</p>
-              <Link className={styles.cardLink} href={integration.href}>
-                Open the {integration.name} guide
-              </Link>
-            </article>
-          ))}
-        </div>
-      </section>
-
       <section className={styles.section} aria-labelledby="privacy">
         <div className={styles.panel}>
           <div>
-            <h2 id="privacy">No telemetry</h2>
+            <h2 id="privacy">No telemetry in your dev loop</h2>
             <p>
               No analytics, no account and no tracking calls. The only network traffic is the SDK
               or runtime download you start yourself.
@@ -184,18 +196,18 @@ simrack sdk install system-images;android-36;google_apis;arm64-v8a`}</code>
 
       <section className={styles.section} aria-labelledby="download">
         <div className={styles.cta}>
-          <p className={styles.eyebrow}>Pre-alpha</p>
-          <h2 id="download">Put the rack on your Mac.</h2>
+          <p className={styles.eyebrow}>Free and MIT licensed</p>
+          <h2 id="download">Add SimRack to your stack.</h2>
           <p>
-            Build the app and CLI from source today. Signed downloads and Homebrew arrive with the
-            first release.
+            macOS 13 or newer. Boot your first iOS Simulator or Android emulator in a minute, then
+            keep your existing run command.
           </p>
           <div className={styles.actions}>
             <Link className={styles.button} href="/download">
-              Build SimRack
+              Download for macOS
             </Link>
-            <Link className={styles.secondary} href="/changelog">
-              See what is done
+            <Link className={styles.secondary} href="/integrations">
+              Read the integration guides
             </Link>
           </div>
         </div>

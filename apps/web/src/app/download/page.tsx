@@ -11,7 +11,7 @@ export const revalidate = 3600;
 export const metadata = pageMetadata({
   title: "Download",
   description:
-    "Download the latest SimRack release for macOS, check the checksums and install it with Homebrew or from source.",
+    "Download SimRack, the macOS device layer for React Native, Expo, Flutter and Kotlin Multiplatform.",
   path: "/download",
 });
 
@@ -74,8 +74,9 @@ export default async function DownloadPage() {
         <h1>Download SimRack</h1>
         <PlatformNote />
         <p>
-          SimRack pairs a native macOS console with the <code>simrack</code> CLI. Both target
-          macOS 13 or newer.
+          SimRack is the device layer for React Native, Expo, Flutter and Kotlin Multiplatform. It
+          pairs a native macOS console with the <code>simrack</code> CLI. Both target macOS 13 or
+          newer.
         </p>
 
         <div className={styles.panel}>

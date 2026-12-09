@@ -4,13 +4,14 @@
 [![Web](https://github.com/Joel-Raju/simrack/actions/workflows/web.yml/badge.svg)](https://github.com/Joel-Raju/simrack/actions/workflows/web.yml)
 [![Desktop DMG](https://github.com/Joel-Raju/simrack/actions/workflows/desktop.yml/badge.svg)](https://github.com/Joel-Raju/simrack/actions/workflows/desktop.yml)
 
-SimRack is a free, MIT-licensed macOS app for creating, booting and controlling
-iOS Simulators and Android emulators from one native console. The same core
-powers the `simrack` CLI and integrations for React Native, Expo, Flutter and
-Kotlin Multiplatform.
+SimRack is the free, MIT-licensed macOS device layer for React Native, Expo,
+Flutter and Kotlin Multiplatform. It creates, boots and controls iOS Simulators
+and Android emulators, then hands the right device id to the toolchain you
+already use. The same core powers the `simrack` CLI.
 
 **Status:** pre-alpha. The desktop app, CLI, integrations, docs and website are
-in place. Signed and notarized release packaging is being finished.
+live at <https://simrack.vercel.app>. Signed and notarized release packaging is
+being finished.
 
 ![SimRack main console](apps/web/public/screens/main-light.webp)
 

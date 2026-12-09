@@ -301,6 +301,19 @@
   text-transform: uppercase;
 }
 
+.cardCode {
+  display: block;
+  overflow-x: auto;
+  padding: var(--space-8) var(--space-10);
+  border-radius: var(--radius-pill);
+  background: var(--color-display-bg);
+  color: var(--color-display-text);
+  font-size: var(--type-mono-label);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .cardLink {
   margin-top: auto;
   font-family: var(--font-mono);

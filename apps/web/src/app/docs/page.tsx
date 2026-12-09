@@ -43,10 +43,10 @@ export default function DocsPage() {
     <main id="main" className={styles.main}>
       <section className={styles.hero}>
         <p className={styles.eyebrow}>Documentation</p>
-        <h1 className={styles.title}>Start here</h1>
+        <h1 className={styles.title}>Boot first. Then run your app.</h1>
         <p className={styles.lede}>
-          SimRack wraps the simulator tools you already have. These pages cover the shortest path
-          from a clean Mac to a running device.
+          Start with the device layer, then jump to the integration for React Native, Expo,
+          Flutter or Kotlin Multiplatform.
         </p>
       </section>
 

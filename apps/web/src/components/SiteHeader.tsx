@@ -6,8 +6,8 @@ import styles from "./SiteHeader.module.css";
 
 const links = [
   { href: "/download", label: "Download" },
-  { href: "/docs", label: "Docs" },
   { href: "/integrations", label: "Integrations" },
+  { href: "/docs", label: "Docs" },
   { href: "/changelog", label: "Changelog" },
   { href: "/privacy", label: "Privacy" },
 ];
