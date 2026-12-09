@@ -11,14 +11,15 @@ import "../styles/global.css";
 const spaceGrotesk = localFont({
   src: "../fonts/SpaceGrotesk-Variable.woff2",
   variable: "--font-space-grotesk",
-  display: "swap",
+  display: "optional",
+  preload: true,
 });
 
 const jetbrainsMono = localFont({
   src: "../fonts/JetBrainsMono-Variable.woff2",
   variable: "--font-jetbrains-mono",
-  display: "swap",
-  preload: false,
+  display: "optional",
+  preload: true,
 });
 
 export const metadata: Metadata = {
