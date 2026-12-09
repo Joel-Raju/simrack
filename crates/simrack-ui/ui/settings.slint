@@ -11,6 +11,24 @@ component NavRow inherits Rectangle {
 
     height: 48px;
     background: transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+
+    out property <bool> has-focus: fs.has-focus;
+
+    fs := FocusScope {
+        width: 0px;
+        height: 0px;
+        key-pressed(event) => {
+            if (event.text == Key.Space || event.text == Key.Return) {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
 
     if root.selected : Inset {
         width: 100%;
@@ -32,7 +50,20 @@ component NavRow inherits Rectangle {
     }
 
     TouchArea {
-        clicked => { root.clicked(); }
+        clicked => {
+            fs.focus();
+            root.clicked();
+        }
+    }
+
+    Rectangle {
+        visible: fs.has-focus;
+        width: 100%;
+        height: 100%;
+        border-radius: Theme.radius-field;
+        border-width: 2px;
+        border-color: Theme.accent;
+        background: transparent;
     }
 }
 

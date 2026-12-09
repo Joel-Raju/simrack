@@ -370,10 +370,12 @@ fn print_contrast() -> Result<()> {
         }
     }
     println!();
-    println!(
-        "{} checks, {failed} failed. Report-only in M0-04; M6-04 makes this blocking.",
-        checks.len() * 2
-    );
+    println!("{} checks, {failed} failed.", checks.len() * 2);
+    if failed > 0 {
+        return Err(err(format!(
+            "{failed} contrast checks failed; adjust the palette before shipping"
+        )));
+    }
     Ok(())
 }
 
