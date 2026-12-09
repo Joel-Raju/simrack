@@ -687,7 +687,10 @@ fn simctl(args: &[&str]) -> ToolCommand {
 }
 
 fn open_device_hub(udid: &str) -> ToolCommand {
-    ToolCommand::new("open").args(["-a", "DeviceHub", "--args", "-CurrentDeviceUDID", udid])
+    // DeviceHub's URL scheme focuses the requested simulator directly, the
+    // same route Expo uses on Xcode 27+. `open -a DeviceHub` only brings the
+    // full app forward.
+    ToolCommand::new("open").arg(format!("devices://device/open?id={udid}"))
 }
 
 /// Public-UI rotation for DeviceHub (ADR 0003). The device name and key code
@@ -873,6 +876,10 @@ mod tests {
         DeviceId::ios(IOS_UDID).unwrap()
     }
 
+    fn device_hub_url() -> String {
+        format!("devices://device/open?id={IOS_UDID}")
+    }
+
     fn call(program: &str, args: &[&str]) -> (PathBuf, Vec<OsString>) {
         (
             PathBuf::from(program),
@@ -919,14 +926,12 @@ mod tests {
             .await
             .unwrap();
 
+        let url = device_hub_url();
         assert_eq!(
             fake.calls(),
             vec![
                 call("xcrun", &["simctl", "boot", IOS_UDID]),
-                call(
-                    "open",
-                    &["-a", "DeviceHub", "--args", "-CurrentDeviceUDID", IOS_UDID]
-                )
+                call("open", &[url.as_str()])
             ]
         );
     }
@@ -1024,16 +1029,14 @@ mod tests {
             .await
             .unwrap();
 
+        let url = device_hub_url();
         assert_eq!(
             fake.calls(),
             vec![
                 call("xcrun", &["simctl", "shutdown", IOS_UDID]),
                 call("xcrun", &["simctl", "list", "-j", "devices"]),
                 call("xcrun", &["simctl", "boot", IOS_UDID]),
-                call(
-                    "open",
-                    &["-a", "DeviceHub", "--args", "-CurrentDeviceUDID", IOS_UDID]
-                )
+                call("open", &[url.as_str()])
             ]
         );
     }
