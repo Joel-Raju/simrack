@@ -31,6 +31,7 @@ export component MainWindow inherits Window {
     in property <string> console-eyebrow: "";
     in property <string> console-name: "";
     in property <string> console-caption: "";
+    in property <bool> console-pinned: false;
     in-out property <string> location-latitude: "";
     in-out property <string> location-longitude: "";
     in-out property <string> location-spot-name: "";
@@ -94,6 +95,7 @@ export component MainWindow inherits Window {
     callback device-selected(string);
     callback new-device();
     callback console-action(string);
+    callback pin-toggled(string);
 
     in-out property <bool> toast-visible: false;
     in property <string> toast-message: "";
@@ -343,6 +345,7 @@ export component MainWindow inherits Window {
                 root.filter-changed(value);
             }
             new-device => { root.new-device(); }
+            pin-toggled(id) => { root.pin-toggled(id); }
             search-dismissed => { shortcuts.focus(); }
         }
 
@@ -388,6 +391,8 @@ export component MainWindow inherits Window {
                 eyebrow: root.console-eyebrow;
                 name: root.console-name;
                 caption: root.console-caption;
+                pinned: root.console-pinned;
+                pin-toggled => { root.pin-toggled(root.selected-id); }
                 location-latitude <=> root.location-latitude;
                 location-longitude <=> root.location-longitude;
                 location-spot-name <=> root.location-spot-name;

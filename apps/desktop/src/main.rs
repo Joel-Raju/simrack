@@ -44,10 +44,11 @@ use simrack_ui::palette::PaletteModel;
 use simrack_ui::resources::ResourceModel;
 use simrack_ui::shortcuts::SHORTCUTS;
 use simrack_ui::sidebar::{SidebarFilter, SidebarModel};
+use simrack_ui::tray::{TrayAction, TrayMenu};
 use simrack_ui::wizard::{
     CreateRequest, ImageOption, ProfileOption, WizardCatalog, WizardLimits, WizardModel,
 };
-use simrack_ui::{MainWindow, SavedSpotRow, ShortcutRow};
+use simrack_ui::{AppTray, MainWindow, SavedSpotRow, ShortcutRow, TrayEntry};
 use slint::ComponentHandle;
 use tokio::runtime::Handle;
 use tokio::sync::{watch, Notify};
@@ -84,6 +85,8 @@ thread_local! {
     static RESOURCES: RefCell<Option<ResourceModel>> = const { RefCell::new(None) };
     static RESOURCE_HOST: RefCell<Option<ResourceHost>> = const { RefCell::new(None) };
     static SETTINGS_ERROR: RefCell<String> = const { RefCell::new(String::new()) };
+    static TRAY: RefCell<Option<slint::Weak<AppTray>>> = const { RefCell::new(None) };
+    static TRAY_SIGNATURE: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
 enum DialogIntent {
@@ -278,6 +281,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_new_device(move || {
         if let Some(ui) = weak.upgrade() {
             open_wizard(&ui, &wizard_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let pin_handle = handle.clone();
+    ui.on_pin_toggled(move |id| {
+        if let Some(ui) = weak.upgrade() {
+            toggle_pin(&ui, id.as_str(), &pin_handle);
         }
     });
 
@@ -756,6 +767,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ui.set_details_open(true);
         }
     });
+
+    let tray = AppTray::new()?;
+    let tray_weak = ui.as_weak();
+    let tray_handle = handle.clone();
+    tray.on_activated(move |key| {
+        if let Some(ui) = tray_weak.upgrade() {
+            handle_tray_action(&ui, key.as_str(), &tray_handle);
+        }
+    });
+    TRAY.with(|slot| {
+        *slot.borrow_mut() = Some(tray.as_weak());
+    });
+    if config.show_in_menu_bar {
+        tray.show()?;
+    } else {
+        tray.hide()?;
+    }
+    let _tray = tray;
+    rebuild_tray();
 
     let weak = ui.as_weak();
     runtime.spawn(drive_ui(updates, weak, started));
@@ -2856,6 +2886,8 @@ async fn drive_ui(
 
 fn update_ui(ui: &MainWindow, devices: &[Device]) {
     STORE_READY.set(true);
+    let devices = apply_pins(devices);
+    let devices = devices.as_slice();
     let count = devices.len();
     ui.set_device_count(i32::try_from(count).unwrap_or(i32::MAX));
     ui.set_status_text(
@@ -2899,6 +2931,7 @@ fn update_ui(ui: &MainWindow, devices: &[Device]) {
         palette.set_selected(selected.as_ref().map(|device| &device.id));
     });
     refresh_console(ui);
+    rebuild_tray();
 }
 
 const WIZARD_MIB: u64 = 1024 * 1024;
@@ -3189,6 +3222,7 @@ fn set_show_in_menu_bar(ui: &MainWindow, enabled: bool, handle: &Handle) {
         }
     });
     apply_settings(ui);
+    rebuild_tray();
     persist_config(handle);
 }
 
@@ -3921,6 +3955,126 @@ async fn create_and_apply(
     Ok(id)
 }
 
+fn apply_pins(devices: &[Device]) -> Vec<Device> {
+    let pinned = CONFIG.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|config| config.pinned.clone())
+            .unwrap_or_default()
+    });
+    let mut devices = devices.to_vec();
+    for device in &mut devices {
+        device.pinned = pinned.iter().any(|id| id == &device.id.to_string());
+    }
+    devices
+}
+
+fn toggle_pin(ui: &MainWindow, id: &str, handle: &Handle) {
+    let pinned = CONFIG.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let Some(config) = slot.as_mut() else {
+            return false;
+        };
+        if let Some(index) = config.pinned.iter().position(|pinned| pinned == id) {
+            config.pinned.remove(index);
+            false
+        } else {
+            config.pinned.push(id.to_string());
+            true
+        }
+    });
+
+    SIDEBAR.with(|model| model.borrow_mut().set_pinned(id, pinned));
+    ui.set_device_rows(SIDEBAR.with(|model| model.borrow().model()));
+    refresh_console(ui);
+    rebuild_tray();
+    persist_config(handle);
+}
+
+fn rebuild_tray() {
+    let Some(tray) = TRAY.with(|slot| slot.borrow().clone()) else {
+        return;
+    };
+    let Some(tray) = tray.upgrade() else {
+        return;
+    };
+
+    let devices = SIDEBAR.with(|model| model.borrow().devices().to_vec());
+    let pinned = CONFIG.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .map(|config| config.pinned.clone())
+            .unwrap_or_default()
+    });
+    let focused = SIDEBAR.with(|model| {
+        model
+            .borrow()
+            .selected_device()
+            .map(|device| device.id.clone())
+    });
+    let menu = TrayMenu::build(&devices, &pinned, focused.as_ref());
+
+    let changed = TRAY_SIGNATURE.with(|signature| {
+        let mut signature = signature.borrow_mut();
+        if *signature == menu.signature {
+            false
+        } else {
+            *signature = menu.signature.clone();
+            true
+        }
+    });
+    if changed {
+        let rows: Vec<TrayEntry> = menu
+            .pinned
+            .iter()
+            .map(|entry| TrayEntry {
+                key: entry.key.clone().into(),
+                title: entry.title.clone().into(),
+                enabled: entry.enabled,
+            })
+            .collect();
+        tray.set_pinned_items(rows_model(rows));
+        tray.set_screenshot_enabled(menu.screenshot_enabled);
+    }
+
+    let visible = CONFIG.with(|slot| {
+        slot.borrow()
+            .as_ref()
+            .is_none_or(|config| config.show_in_menu_bar)
+    });
+    if visible {
+        let _ = tray.show();
+    } else {
+        let _ = tray.hide();
+    }
+}
+
+fn handle_tray_action(ui: &MainWindow, key: &str, handle: &Handle) {
+    match TrayMenu::action(key) {
+        TrayAction::OpenWindow => {
+            ui.window().set_minimized(false);
+            let _ = ui.show();
+        }
+        TrayAction::Quit => {
+            let _ = slint::quit_event_loop();
+        }
+        TrayAction::Screenshot => handle_action(ui, "screenshot", handle),
+        TrayAction::Boot(id) | TrayAction::Stop(id) => {
+            let selected = id.to_string();
+            SIDEBAR.with(|model| model.borrow_mut().select(&selected));
+            apply_sidebar_selection(ui);
+            load_runtime_controls_for_selection(ui, handle);
+            let action = if matches!(TrayMenu::action(key), TrayAction::Boot(_)) {
+                "boot"
+            } else {
+                "shutdown"
+            };
+            handle_action(ui, action, handle);
+        }
+        TrayAction::None => {}
+    }
+}
+
 fn apply_sidebar_selection(ui: &MainWindow) {
     let selected = SIDEBAR.with(|model| model.borrow().selected_device());
     PALETTE.with(|palette| {
@@ -3953,6 +4107,7 @@ fn refresh_console(ui: &MainWindow) {
         ui.set_console_name(console.name().into());
         ui.set_console_caption(console.caption().into());
     });
+    ui.set_console_pinned(selected.as_ref().is_some_and(|device| device.pinned));
 
     ui.set_location_enabled(
         selected

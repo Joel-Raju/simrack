@@ -7,6 +7,7 @@ fn main() {
     println!("cargo:rerun-if-changed=ui/palette.slint");
     println!("cargo:rerun-if-changed=ui/resources.slint");
     println!("cargo:rerun-if-changed=ui/settings.slint");
+    println!("cargo:rerun-if-changed=ui/tray.slint");
     println!("cargo:rerun-if-changed=ui/motion.slint");
     println!("cargo:rerun-if-changed=ui/sidebar.slint");
     println!("cargo:rerun-if-changed=ui/types.slint");

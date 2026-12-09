@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { ConsoleKey, SavedSpotRow } from "types.slint";
-import { DisplayPanel, Key } from "components/components.slint";
+import { DisplayPanel, Key, Pill } from "components/components.slint";
 import { LocationCard } from "location.slint";
 import { ResourcesCard } from "resources.slint";
 import { OpenUrlCard, PushCard, AppearanceCard } from "runtime.slint";
@@ -50,6 +50,8 @@ export component Console inherits Rectangle {
     in property <bool> resources-needs-cold-boot: false;
     callback resources-changed(string, float);
     callback resources-cold-boot();
+    in property <bool> pinned: false;
+    callback pin-toggled();
     in property <bool> camera-visible: false;
     in property <bool> camera-enabled: false;
     in-out property <string> camera-mode: "emulated";
@@ -78,6 +80,15 @@ export component Console inherits Rectangle {
             eyebrow: root.eyebrow;
             name: root.name;
             caption: root.caption;
+        }
+
+        HorizontalLayout {
+            alignment: end;
+
+            Pill {
+                label: root.pinned ? "Unpin from menu bar" : "Pin to menu bar";
+                clicked => { root.pin-toggled(); }
+            }
         }
 
         GridLayout {

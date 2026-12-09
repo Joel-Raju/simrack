@@ -1,0 +1,39 @@
+import { TrayEntry } from "types.slint";
+
+export component AppTray inherits SystemTrayIcon {
+    in property <[TrayEntry]> pinned-items: [];
+    in property <bool> screenshot-enabled: false;
+
+    icon: @image-url("assets/tray.png");
+    tooltip: "SimRack";
+
+    callback activated(string);
+
+    Menu {
+        for entry in root.pinned-items : MenuItem {
+            title: entry.title;
+            enabled: entry.enabled;
+            activated => { root.activated(entry.key); }
+        }
+
+        MenuSeparator {}
+
+        MenuItem {
+            title: "Screenshot focused device";
+            enabled: root.screenshot-enabled;
+            activated => { root.activated("screenshot"); }
+        }
+
+        MenuItem {
+            title: "Open SimRack";
+            activated => { root.activated("open"); }
+        }
+
+        MenuSeparator {}
+
+        MenuItem {
+            title: "Quit";
+            activated => { root.activated("quit"); }
+        }
+    }
+}

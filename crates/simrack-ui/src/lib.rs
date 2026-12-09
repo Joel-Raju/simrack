@@ -12,6 +12,7 @@ pub mod palette;
 pub mod resources;
 pub mod shortcuts;
 pub mod sidebar;
+pub mod tray;
 pub mod wizard;
 
 pub use ui::*;

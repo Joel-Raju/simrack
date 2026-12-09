@@ -80,6 +80,7 @@ export component Sidebar inherits Rectangle {
     callback filter-changed(int);
     callback device-selected(string);
     callback new-device();
+    callback pin-toggled(string);
     callback search-dismissed();
     out property <bool> search-focused: search.focused;
 
@@ -200,11 +201,13 @@ export component Sidebar inherits Rectangle {
                     name: device.name;
                     caption: device.caption;
                     state: device.state;
+                    pinned: device.pinned;
                     selected: device.id == root.selected-id;
                     clicked => {
                         root.selected-id = device.id;
                         root.device-selected(device.id);
                     }
+                    pin-toggled => { root.pin-toggled(device.id); }
                 }
             }
         }

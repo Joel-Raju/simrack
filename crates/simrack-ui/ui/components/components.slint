@@ -654,7 +654,9 @@ export component DeviceCard inherits Rectangle {
     in property <bool> enabled: true;
     in property <string> disabled-reason: "";
     in property <bool> reduced-motion: Motion.reduced-motion;
+    in property <bool> pinned: false;
     callback clicked();
+    callback pin-toggled();
     height: 64px;
     background: transparent;
     accessible-role: button;
@@ -780,6 +782,15 @@ export component DeviceCard inherits Rectangle {
         border-width: 2px;
         border-color: Theme.accent;
         background: transparent;
+    }
+
+    ContextMenuArea {
+        Menu {
+            MenuItem {
+                title: root.pinned ? "Unpin from menu bar" : "Pin to menu bar";
+                activated => { root.pin-toggled(); }
+            }
+        }
     }
 }
 

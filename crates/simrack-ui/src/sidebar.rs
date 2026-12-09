@@ -106,6 +106,21 @@ impl SidebarModel {
         self.rebuild();
     }
 
+    pub fn devices(&self) -> &[Device] {
+        &self.devices
+    }
+
+    pub fn set_pinned(&mut self, id: &str, pinned: bool) {
+        if let Some(device) = self
+            .devices
+            .iter_mut()
+            .find(|device| device.id.to_string() == id)
+        {
+            device.pinned = pinned;
+            self.rebuild();
+        }
+    }
+
     pub fn set_query(&mut self, query: &str) {
         if self.query != query {
             self.query = query.to_string();
@@ -199,6 +214,7 @@ impl SidebarModel {
                 name: device.name.clone().into(),
                 caption: caption(device).into(),
                 state: device.state.to_string().into(),
+                pinned: device.pinned,
             })
             .collect();
 
@@ -553,6 +569,7 @@ mod tests {
             name: id.into(),
             caption: id.into(),
             state: "Booted".into(),
+            pinned: false,
         }
     }
 

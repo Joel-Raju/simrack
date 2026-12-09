@@ -4,6 +4,7 @@ export struct DeviceRow {
     name: string,
     caption: string,
     state: string,
+    pinned: bool,
 }
 
 export struct ConsoleKey {
@@ -62,4 +63,10 @@ export struct EnvRow {
 export struct ShortcutRow {
     keys: string,
     label: string,
+}
+
+export struct TrayEntry {
+    key: string,
+    title: string,
+    enabled: bool,
 }

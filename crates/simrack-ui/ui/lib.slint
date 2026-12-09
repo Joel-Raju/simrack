@@ -13,12 +13,13 @@ import { MainWindow } from "main_window.slint";
 import { Motion } from "motion.slint";
 import { Palette } from "palette.slint";
 import { Sidebar } from "sidebar.slint";
-import { ConsoleKey, DeviceRow, EnvRow, PaletteRow, SavedSpotRow, ShortcutRow, WizardOptionRow, WizardStepRow } from "types.slint";
+import { ConsoleKey, DeviceRow, EnvRow, PaletteRow, SavedSpotRow, ShortcutRow, TrayEntry, WizardOptionRow, WizardStepRow } from "types.slint";
 import { DeviceWizard } from "wizard.slint";
 import { EnvScreen } from "env.slint";
 import { SettingsScreen } from "settings.slint";
+import { AppTray } from "tray.slint";
 
-export { ConsoleKey, DeviceRow, EnvRow, GalleryWindow, FocusOrderProbe, MainWindow, Motion, PaletteRow, SavedSpotRow, ShortcutRow, WizardOptionRow, WizardStepRow }
+export { AppTray, ConsoleKey, DeviceRow, EnvRow, GalleryWindow, FocusOrderProbe, MainWindow, Motion, PaletteRow, SavedSpotRow, ShortcutRow, TrayEntry, WizardOptionRow, WizardStepRow }
 
 export component SettingsProbe inherits Window {
     SettingsScreen {
