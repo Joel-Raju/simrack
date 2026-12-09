@@ -54,7 +54,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M6-04 Accessibility and contrast audit (P0 ·HUMAN gate) | done | 47a243a | `cargo xtask contrast` 38 checks, 0 failed (blocking) · keyboard-only walkthrough + VoiceOver spot check (human-approved) · `just verify` exit 0 |
 | M6-05 Light/dark QA (P0 ·HUMAN gate) | done | f96d3c9 | hardcoded-color grep: none · 10 screenshots in `docs/screens/` approved in both themes (human-approved) · `just verify` exit 0 |
 | M7-01 Scriptable CLI additions (P0) | done | 2185d26 | `cargo test -p simrack-cli` 31+3 passed · `just verify` exit 0 |
-| M7-02 React Native and Expo (P0 ·HUMAN gate) | done | — | `cargo test -p simrack-cli expo` 2 + `rn` 1 passed · real Expo project loaded via `expo open`; Android `rn dev-menu`/`reload` ok (human-approved) · `just verify` exit 0 |
+| M7-02 React Native and Expo (P0 ·HUMAN gate) | done | 5fc48fb | `cargo test -p simrack-cli expo` 2 + `rn` 1 passed · real Expo project loaded via `expo open`; Android `rn dev-menu`/`reload` ok (human-approved) · `just verify` exit 0 |
 | M7-03 Flutter (P0) | todo | | |
 | M7-04 Kotlin Multiplatform (STRETCH) | todo | | |
 | M7-05 URL scheme `simrack://` (STRETCH) | todo | | |
