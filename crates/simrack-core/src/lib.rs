@@ -16,6 +16,7 @@ mod refresh;
 pub mod resources;
 pub mod rotate;
 pub mod screenshot;
+pub mod selector;
 pub mod shell;
 mod store;
 

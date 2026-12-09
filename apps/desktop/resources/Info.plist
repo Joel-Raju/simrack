@@ -10,6 +10,17 @@
     <string>simrack-desktop</string>
     <key>CFBundleIdentifier</key>
     <string>dev.simrack.app</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>SimRack links</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>simrack</string>
+            </array>
+        </dict>
+    </array>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundlePackageType</key>

@@ -1,7 +1,7 @@
 //! Device selection: exact id, raw UDID/AVD name, exact name, or a unique
 //! case-insensitive prefix.
 
-use simrack_core::{Device, DeviceId};
+use crate::{Device, DeviceId};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SelectError {

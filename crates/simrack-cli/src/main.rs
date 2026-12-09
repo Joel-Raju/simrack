@@ -1,7 +1,5 @@
 //! `simrack` command-line interface.
 
-mod selector;
-
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -18,6 +16,7 @@ use simrack_core::openurl;
 use simrack_core::record::{self, Recording};
 use simrack_core::rotate::{Rotation, FOCUS_WARNING};
 use simrack_core::screenshot;
+use simrack_core::selector;
 use simrack_core::{
     BootOptions, Command, CreateOptions, Device, DeviceId, DeviceProvider, DeviceState, Dispatcher,
     Event, Platform, SimError, Store,

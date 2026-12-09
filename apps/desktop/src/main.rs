@@ -6,6 +6,7 @@ mod config;
 mod logging;
 mod onboarding;
 mod settings;
+mod url_scheme;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -29,6 +30,7 @@ use simrack_core::rotate::{
     rotation_from_action, Rotation, ACCESSIBILITY_EXPLAINER, FOCUS_WARNING,
 };
 use simrack_core::screenshot;
+use simrack_core::selector;
 use simrack_core::shell::Terminal;
 use simrack_core::{
     BootOptions, Command, CreateOptions, Device, DeviceId, DeviceProvider, DeviceState, Dispatcher,
@@ -215,6 +217,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             paths.log_dir.display()
         );
     }
+    // Register before any window is created: LaunchServices can deliver a
+    // get-URL event as soon as the app finishes launching.
+    url_scheme::install();
 
     let config_exists = paths.config_file.is_file();
     let config = Config::load(&paths.config_file);
@@ -856,6 +861,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         },
     );
+    let url_timer = slint::Timer::default();
+    let url_weak = ui.as_weak();
+    let url_handle = handle.clone();
+    url_timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(150),
+        move || {
+            let Some((raw, deadline)) = url_scheme::take_next() else {
+                return;
+            };
+            let devices_waiting =
+                !STORE_READY.get() || SIDEBAR.with(|model| model.borrow().devices().is_empty());
+            if devices_waiting && Instant::now() < deadline {
+                url_scheme::requeue(raw, deadline);
+                return;
+            }
+            if let Some(ui) = url_weak.upgrade() {
+                handle_url(&ui, &raw, &url_handle);
+            }
+        },
+    );
     ui.run()?;
 
     let recordings: Vec<_> = RECORDINGS.with(|slot| slot.borrow_mut().drain().collect());
@@ -994,6 +1020,68 @@ fn handle_action(ui: &MainWindow, action: &str, handle: &Handle) {
         open_confirm_dialog(ui, &device, action);
     } else {
         execute_action(ui, device, action, handle);
+    }
+}
+
+fn handle_url(ui: &MainWindow, raw: &str, handle: &Handle) {
+    match url_scheme::parse(raw) {
+        Ok(url_scheme::UrlRequest::Screenshot) => {
+            let Some(device) = selected_device() else {
+                show_toast(
+                    ui,
+                    "Select a device before taking a screenshot".to_string(),
+                    "Pick one in the sidebar, then run the link again.",
+                    "",
+                );
+                return;
+            };
+            execute_screenshot(ui, device, handle);
+        }
+        Ok(url_scheme::UrlRequest::Boot { device }) => {
+            let devices = SIDEBAR.with(|model| model.borrow().devices().to_vec());
+            match selector::select(&devices, &device) {
+                Ok(id) => {
+                    let Some(found) = devices.into_iter().find(|found| found.id == id) else {
+                        return;
+                    };
+                    SIDEBAR.with(|model| model.borrow_mut().select(&id.to_string()));
+                    apply_sidebar_selection(ui);
+                    if found.state == DeviceState::Booted {
+                        show_toast(ui, format!("{} is already booted", found.name), "", "");
+                    } else {
+                        execute_action(ui, found, "boot", handle);
+                    }
+                }
+                Err(selector::SelectError::NotFound(_)) => {
+                    tracing::warn!(device, "simrack:// boot found no device");
+                    show_toast(
+                        ui,
+                        format!("No device matches {device:?}"),
+                        "Check the name in SimRack, or run `simrack list`.",
+                        "",
+                    );
+                }
+                Err(selector::SelectError::Ambiguous { candidates, .. }) => {
+                    let names: Vec<_> = candidates
+                        .iter()
+                        .map(|(_, name)| name.as_str())
+                        .take(3)
+                        .collect();
+                    let hint = format!("Try one of: {}.", names.join(", "));
+                    tracing::warn!(device, "simrack:// boot selector was ambiguous");
+                    show_toast(
+                        ui,
+                        format!("{device:?} matches more than one device"),
+                        &hint,
+                        "",
+                    );
+                }
+            }
+        }
+        Err(error) => {
+            tracing::warn!(%error, "rejected a simrack:// link");
+            show_toast(ui, error.user_message().to_string(), error.fix_hint(), "");
+        }
     }
 }
 
