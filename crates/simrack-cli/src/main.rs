@@ -224,6 +224,25 @@ enum Commands {
         #[command(subcommand)]
         command: RnCommand,
     },
+
+    /// Run a Flutter project on a booted device.
+    Flutter {
+        #[command(subcommand)]
+        command: FlutterCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum FlutterCommand {
+    /// Run the project with `flutter run -d <device>`.
+    Run {
+        /// Device id, UDID/AVD name, exact name, or unique prefix.
+        device: String,
+
+        /// Flutter project directory (defaults to the current directory).
+        #[arg(long)]
+        project: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -791,6 +810,8 @@ async fn run(cli: Cli) -> Result<(), Failure> {
         Commands::Expo { command } => run_expo(&cli, &providers, devices, command).await,
 
         Commands::Rn { command } => run_rn(&cli, &providers, devices, command).await,
+
+        Commands::Flutter { command } => run_flutter(devices, command).await,
     }
 }
 
@@ -949,6 +970,94 @@ async fn run_rn(
 }
 
 const EXPO_PORTS: &[u16] = &[8081, 8082];
+
+async fn run_flutter(devices: &[Device], command: &FlutterCommand) -> Result<(), Failure> {
+    let FlutterCommand::Run { device, project } = command;
+    let id = resolve(devices, device)?;
+    let target = find_device(devices, &id)?;
+    let device_id = flutter_device_id(target)?;
+
+    let project = match project {
+        Some(path) => path.clone(),
+        None => std::env::current_dir().map_err(|error| {
+            Failure::error(format!(
+                "could not determine the current directory: {error}"
+            ))
+        })?,
+    };
+    if !project.is_dir() {
+        return Err(Failure::new(
+            2,
+            format!("Flutter project not found: {}", project.display()),
+        ));
+    }
+    if !project.join("pubspec.yaml").is_file() {
+        return Err(Failure {
+            code: 2,
+            message: format!("{} is not a Flutter project", project.display()),
+            hint: Some("Run from the project root or pass --project <dir>.".to_string()),
+            candidates: Vec::new(),
+        });
+    }
+
+    let flutter = find_flutter().ok_or_else(flutter_missing)?;
+
+    std::env::set_current_dir(&project).map_err(|error| {
+        Failure::error(format!("could not enter {}: {error}", project.display()))
+    })?;
+
+    RealRunner
+        .exec(ToolCommand::new(flutter).args(flutter_run_args(&device_id)))
+        .map_err(|error| Failure {
+            code: 1,
+            message: format!("could not start flutter run: {error}"),
+            hint: Some("Check that Flutter is installed and the project is valid.".to_string()),
+            candidates: Vec::new(),
+        })
+}
+
+fn flutter_device_id(device: &Device) -> Result<String, Failure> {
+    match device.platform {
+        Platform::Ios => Ok(device.id.value().to_string()),
+        Platform::Android => device
+            .serial
+            .clone()
+            .filter(|serial| !serial.is_empty())
+            .ok_or_else(|| Failure {
+                code: 1,
+                message: format!(
+                    "{} is not running; boot it before running Flutter",
+                    device.name
+                ),
+                hint: Some("Run `simrack boot <device> --wait`, then retry.".to_string()),
+                candidates: Vec::new(),
+            }),
+    }
+}
+
+fn flutter_run_args(device_id: &str) -> Vec<String> {
+    vec!["run".to_string(), "-d".to_string(), device_id.to_string()]
+}
+
+fn flutter_missing() -> Failure {
+    Failure {
+        code: 3,
+        message: "Flutter was not found on PATH".to_string(),
+        hint: Some("Install Flutter and add its bin directory to PATH.".to_string()),
+        candidates: Vec::new(),
+    }
+}
+
+fn find_flutter() -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    find_executable_in(&path, "flutter")
+}
+
+fn find_executable_in(path: &std::ffi::OsStr, name: &str) -> Option<PathBuf> {
+    std::env::split_paths(path)
+        .map(|directory| directory.join(name))
+        .find(|candidate| candidate.is_file())
+}
 
 async fn run_sdk(cli: &Cli, command: &SdkCommand) -> Result<(), Failure> {
     let manager = DownloadManager::from_env(Arc::new(RealRunner));
@@ -2046,6 +2155,65 @@ mod tests {
                 vec!["shell", "input", "keyevent", "46"]
             ]
         );
+    }
+
+    #[test]
+    fn flutter_id_resolution_table() {
+        let ios = Device {
+            id: DeviceId::ios("123E4567-E89B-12D3-A456-426614174000").unwrap(),
+            platform: Platform::Ios,
+            name: "iPhone".to_string(),
+            os_version: "iOS 26.2".to_string(),
+            model: "iPhone".to_string(),
+            state: DeviceState::Booted,
+            disk_bytes: None,
+            last_used: None,
+            pinned: false,
+            serial: None,
+        };
+        assert_eq!(
+            flutter_device_id(&ios).unwrap(),
+            "123E4567-E89B-12D3-A456-426614174000"
+        );
+
+        let android_booted = Device {
+            id: DeviceId::android("Pixel_9a").unwrap(),
+            platform: Platform::Android,
+            name: "Pixel 9a".to_string(),
+            os_version: "Android 16 (API 36)".to_string(),
+            model: "Pixel".to_string(),
+            state: DeviceState::Booted,
+            disk_bytes: None,
+            last_used: None,
+            pinned: false,
+            serial: Some("emulator-5554".to_string()),
+        };
+        assert_eq!(flutter_device_id(&android_booted).unwrap(), "emulator-5554");
+
+        let android_stopped = Device {
+            serial: None,
+            state: DeviceState::ShutDown,
+            ..android_booted
+        };
+        let error = flutter_device_id(&android_stopped).unwrap_err();
+        assert_eq!(error.code, 1);
+        assert!(error.message.contains("not running"));
+    }
+
+    #[test]
+    fn flutter_run_args_are_stable() {
+        assert_eq!(
+            flutter_run_args("AB12-CD34"),
+            vec!["run", "-d", "AB12-CD34"]
+        );
+    }
+
+    #[test]
+    fn flutter_missing_binary_has_a_clear_error() {
+        let failure = flutter_missing();
+        assert_eq!(failure.code, 3);
+        assert!(failure.message.contains("Flutter"));
+        assert!(failure.hint.unwrap_or_default().contains("PATH"));
     }
 
     #[tokio::test]

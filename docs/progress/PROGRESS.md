@@ -55,7 +55,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M6-05 Light/dark QA (P0 ·HUMAN gate) | done | f96d3c9 | hardcoded-color grep: none · 10 screenshots in `docs/screens/` approved in both themes (human-approved) · `just verify` exit 0 |
 | M7-01 Scriptable CLI additions (P0) | done | 2185d26 | `cargo test -p simrack-cli` 31+3 passed · `just verify` exit 0 |
 | M7-02 React Native and Expo (P0 ·HUMAN gate) | done | 5fc48fb + e814d9e | `cargo test -p simrack-cli expo` 2 + `rn` 1 passed · real Expo project loaded via `expo open` on iOS; Android `rn dev-menu`/`reload` ok (human-approved) · `just verify` exit 0 |
-| M7-03 Flutter (P0) | todo | | |
+| M7-03 Flutter (P0) | done | — | `cargo test -p simrack-cli flutter` 3 passed · throwaway Flutter project ran on iPhone 17 Pro via `simrack flutter run` · `just verify` exit 0 |
 | M7-04 Kotlin Multiplatform (STRETCH) | todo | | |
 | M7-05 URL scheme `simrack://` (STRETCH) | todo | | |
 | M8-01 Next.js app and shell (P0) | todo | | |

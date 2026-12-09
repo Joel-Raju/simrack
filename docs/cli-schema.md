@@ -108,6 +108,11 @@ No server exits 1 with a hint to start `npx expo start`.
 in v1 and require a booted emulator with an adb serial. `--json` writes
 `{ "ok": true, "id": "...", "action": "dev-menu|reload" }`.
 
+`simrack flutter run <device> [--project dir]` resolves the Flutter device id
+(iOS UDID or Android adb serial) and replaces the CLI process with
+`flutter run -d <id>`. The project directory defaults to the current directory
+and must contain `pubspec.yaml`. A missing `flutter` binary exits 3.
+
 ## `doctor --json`
 
 `simrack doctor --json` writes an array of environment checks:
