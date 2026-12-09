@@ -72,6 +72,31 @@ only; Android returns `Unsupported`). The JSON is validated and a temporary
 payload file is removed after `simctl push`. `--json` writes
 `{ "ok": true, "id": "...", "bundle_id": "..." }`.
 
+`simrack wait-booted <device> [--timeout 120]` polls until the device reports
+Booted. The timeout is in seconds and defaults to 120. `--json` writes
+`{ "ok": true, "id": "...", "state": "booted" }`. A timeout exits 1.
+
+`simrack up [--file simrack.json]` reads an optional project file and boots the
+listed devices. Missing devices are reported, never created:
+
+```json
+{
+  "devices": [
+    { "name": "Pixel 9a", "boot": true },
+    { "name": "iPhone 17 Pro" }
+  ]
+}
+```
+
+`boot` defaults to true. `--json` writes
+`{ "ok": true, "booted": ["android:Pixel_9a"], "missing": [], "errors": [] }`.
+A missing or invalid file exits 2; missing devices or failed boots exit 1 while
+the remaining entries still run.
+
+`simrack run ios|android --latest` boots the default device for the newest
+installed runtime (creating it when needed) and prints its id. `--json` writes
+`{ "ok": true, "id": "...", "platform": "ios", "created": true }`.
+
 ## `doctor --json`
 
 `simrack doctor --json` writes an array of environment checks:

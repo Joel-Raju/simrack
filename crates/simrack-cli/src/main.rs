@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use clap::{Parser, Subcommand};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use simrack_android::AndroidProvider;
 use simrack_core::env::{self, EnvCheck, EnvCommand, EnvInputs, EnvOutput, EnvRunner};
 use simrack_core::location::Location;
 use simrack_core::openurl;
@@ -18,9 +19,10 @@ use simrack_core::record::{self, Recording};
 use simrack_core::rotate::{Rotation, FOCUS_WARNING};
 use simrack_core::screenshot;
 use simrack_core::{
-    BootOptions, Command, Device, DeviceId, DeviceProvider, DeviceState, Dispatcher, Event,
-    Platform, SimError, Store,
+    BootOptions, Command, CreateOptions, Device, DeviceId, DeviceProvider, DeviceState, Dispatcher,
+    Event, Platform, SimError, Store,
 };
+use simrack_ios::IosProvider;
 use simrack_proc::{RealRunner, ToolCommand, ToolRunner};
 use simrack_sdk::{Download, DownloadEvent, DownloadManager, DownloadState, LicenseChoice};
 use tokio::sync::Notify;
@@ -49,6 +51,34 @@ struct Cli {
 enum Commands {
     /// List simulators and emulators.
     List,
+
+    /// Wait until a device reports Booted.
+    WaitBooted {
+        /// Device id, UDID/AVD name, exact name, or unique prefix.
+        device: String,
+
+        /// Maximum seconds to wait.
+        #[arg(long, default_value_t = 120)]
+        timeout: u64,
+    },
+
+    /// Boot the devices listed in simrack.json.
+    Up {
+        /// Project file to read.
+        #[arg(long, default_value = "simrack.json")]
+        file: PathBuf,
+    },
+
+    /// Boot the newest installed runtime's default device.
+    Run {
+        /// Platform to run.
+        #[arg(value_parser = ["ios", "android"])]
+        platform: String,
+
+        /// Use the newest installed runtime.
+        #[arg(long)]
+        latest: bool,
+    },
 
     /// Check the local simulator toolchain.
     Doctor,
@@ -232,6 +262,8 @@ enum RecordCommand {
 struct Providers {
     ios: Arc<dyn DeviceProvider>,
     android: Arc<dyn DeviceProvider>,
+    ios_catalog: Option<IosProvider>,
+    android_catalog: Option<AndroidProvider>,
 }
 
 impl Providers {
@@ -241,14 +273,18 @@ impl Providers {
             return Ok(Self {
                 ios: Arc::new(ios),
                 android: Arc::new(android),
+                ios_catalog: None,
+                android_catalog: None,
             });
         }
 
+        let ios = IosProvider::new(Arc::new(RealRunner));
+        let android = AndroidProvider::from_env(Arc::new(RealRunner));
         Ok(Self {
-            ios: Arc::new(simrack_ios::IosProvider::new(Arc::new(RealRunner))),
-            android: Arc::new(simrack_android::AndroidProvider::from_env(Arc::new(
-                RealRunner,
-            ))),
+            ios: Arc::new(ios.clone()),
+            android: Arc::new(android.clone()),
+            ios_catalog: Some(ios),
+            android_catalog: Some(android),
         })
     }
 
@@ -313,6 +349,31 @@ async fn run(cli: Cli) -> Result<(), Failure> {
     match &cli.command {
         Commands::List => print_list(devices, cli.json, cli.quiet),
 
+        Commands::WaitBooted { device, timeout } => {
+            let id = resolve(devices, device)?;
+            wait_until_booted(&providers, &id, Duration::from_secs(*timeout)).await?;
+            if cli.json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&WaitBootedJson {
+                        ok: true,
+                        id: id.to_string(),
+                        state: "booted",
+                    })
+                    .map_err(|error| Failure::error(format!("could not encode JSON: {error}")))?
+                );
+            } else if !cli.quiet {
+                println!("Booted {id}");
+            }
+            Ok(())
+        }
+
+        Commands::Up { file } => run_up(&cli, &providers, devices, file).await,
+
+        Commands::Run { platform, latest } => {
+            run_latest(&cli, &providers, devices, platform, *latest).await
+        }
+
         Commands::Doctor => run_doctor(&cli).await,
 
         Commands::Boot {
@@ -336,7 +397,7 @@ async fn run(cli: Cli) -> Result<(), Failure> {
             .await?;
 
             if *wait {
-                wait_until_booted(&providers, &id).await?;
+                wait_until_booted(&providers, &id, Duration::from_secs(120)).await?;
             }
             print_success(&cli, "boot", "Booted", &id)
         }
@@ -1078,8 +1139,345 @@ async fn dispatch(providers: &Providers, command: Command) -> Result<(), Failure
     }
 }
 
-async fn wait_until_booted(providers: &Providers, id: &DeviceId) -> Result<(), Failure> {
-    let deadline = Instant::now() + Duration::from_secs(120);
+async fn run_up(
+    cli: &Cli,
+    providers: &Providers,
+    devices: &[Device],
+    file: &Path,
+) -> Result<(), Failure> {
+    let text = std::fs::read_to_string(file).map_err(|error| Failure {
+        code: 2,
+        message: format!("could not read {}: {error}", file.display()),
+        hint: Some(
+            "Create simrack.json with { \"devices\": [{ \"name\": \"...\", \"boot\": true }] }."
+                .to_string(),
+        ),
+        candidates: Vec::new(),
+    })?;
+    let parsed: UpFile = serde_json::from_str(&text).map_err(|error| Failure {
+        code: 2,
+        message: format!("{} is not valid simrack.json: {error}", file.display()),
+        hint: Some(
+            "Expected { \"devices\": [{ \"name\": \"...\", \"boot\": true }] }.".to_string(),
+        ),
+        candidates: Vec::new(),
+    })?;
+
+    let mut booted = Vec::new();
+    let mut missing = Vec::new();
+    let mut errors = Vec::new();
+
+    for entry in parsed.devices {
+        if !entry.boot {
+            continue;
+        }
+        if entry.name.trim().is_empty() {
+            errors.push("simrack.json has a device entry with no name".to_string());
+            continue;
+        }
+
+        match selector::select(devices, &entry.name) {
+            Ok(id) => {
+                if booted
+                    .iter()
+                    .any(|booted: &String| booted == &id.to_string())
+                {
+                    continue;
+                }
+                match dispatch(
+                    providers,
+                    Command::Boot {
+                        id: id.clone(),
+                        options: BootOptions::default(),
+                    },
+                )
+                .await
+                {
+                    Ok(()) => booted.push(id.to_string()),
+                    Err(failure) => errors.push(failure.message),
+                }
+            }
+            Err(selector::SelectError::NotFound(name)) => missing.push(name),
+            Err(selector::SelectError::Ambiguous {
+                selector,
+                candidates,
+            }) => errors.push(format!(
+                "{selector:?} matches more than one device: {}",
+                candidates
+                    .iter()
+                    .map(|(_, name)| name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )),
+        }
+    }
+
+    let ok = missing.is_empty() && errors.is_empty();
+    if cli.json {
+        println!(
+            "{}",
+            serde_json::to_string(&UpJson {
+                ok,
+                booted: booted.clone(),
+                missing: missing.clone(),
+                errors: errors.clone(),
+            })
+            .map_err(|error| Failure::error(format!("could not encode JSON: {error}")))?
+        );
+    } else {
+        if !cli.quiet {
+            for id in &booted {
+                println!("Booted {id}");
+            }
+        }
+        for name in &missing {
+            eprintln!("Missing {name}");
+        }
+        for error in &errors {
+            eprintln!("{error}");
+        }
+    }
+
+    if ok {
+        Ok(())
+    } else {
+        Err(Failure::silent(1))
+    }
+}
+
+async fn run_latest(
+    cli: &Cli,
+    providers: &Providers,
+    devices: &[Device],
+    platform: &str,
+    latest: bool,
+) -> Result<(), Failure> {
+    if !latest {
+        return Err(Failure::new(
+            2,
+            "pass --latest to choose the newest installed runtime".to_string(),
+        ));
+    }
+
+    if std::env::var("SIMRACK_FAKE").as_deref() == Ok("1") {
+        let target = if platform == "ios" {
+            Platform::Ios
+        } else {
+            Platform::Android
+        };
+        let id = devices
+            .iter()
+            .filter(|device| device.platform == target)
+            .max_by_key(|device| version_rank(&device.os_version))
+            .map(|device| device.id.clone())
+            .ok_or_else(|| Failure::new(1, format!("no {platform} devices are available")))?;
+        dispatch(
+            providers,
+            Command::Boot {
+                id: id.clone(),
+                options: BootOptions::default(),
+            },
+        )
+        .await?;
+        return print_run(cli, &id, platform, false);
+    }
+
+    match platform {
+        "ios" => run_latest_ios(cli, providers, devices).await,
+        "android" => run_latest_android(cli, providers, devices).await,
+        _ => Err(Failure::new(2, format!("unknown platform {platform:?}"))),
+    }
+}
+
+async fn run_latest_ios(
+    cli: &Cli,
+    providers: &Providers,
+    devices: &[Device],
+) -> Result<(), Failure> {
+    let Some(provider) = providers.ios_catalog.as_ref() else {
+        return Err(Failure::new(
+            1,
+            "the iOS provider is unavailable".to_string(),
+        ));
+    };
+    let catalog = provider.catalog().await.map_err(Failure::from_sim)?;
+    let runtime = catalog
+        .runtimes
+        .iter()
+        .max_by_key(|runtime| version_rank(&runtime.version))
+        .ok_or_else(|| Failure::new(1, "no installed iOS runtime".to_string()))?;
+    let device_type = catalog
+        .device_types
+        .iter()
+        .find(|device| device.name.contains("iPhone 17 Pro"))
+        .or_else(|| {
+            catalog
+                .device_types
+                .iter()
+                .find(|device| device.name.starts_with("iPhone"))
+        })
+        .or_else(|| catalog.device_types.first())
+        .ok_or_else(|| Failure::new(1, "no iOS device types are available".to_string()))?;
+
+    let existing = devices.iter().find(|device| {
+        device.platform == Platform::Ios
+            && !runtime.version.is_empty()
+            && device.os_version.contains(&runtime.version)
+    });
+    let (id, created) = if let Some(device) = existing {
+        (device.id.clone(), false)
+    } else {
+        let name = format!(
+            "SimRack iOS {}",
+            if runtime.version.is_empty() {
+                runtime.identifier.as_str()
+            } else {
+                runtime.version.as_str()
+            }
+        );
+        let id = match provider
+            .create(&CreateOptions {
+                name: name.clone(),
+                device_type: device_type.identifier.clone(),
+                runtime: runtime.identifier.clone(),
+            })
+            .await
+        {
+            Ok(id) => (id, true),
+            Err(error) => {
+                let listed = providers.list().await.map_err(Failure::from_sim)?;
+                if let Some(device) = listed.iter().find(|device| device.name == name) {
+                    (device.id.clone(), false)
+                } else {
+                    return Err(Failure::from_sim(error));
+                }
+            }
+        };
+        id
+    };
+
+    dispatch(
+        providers,
+        Command::Boot {
+            id: id.clone(),
+            options: BootOptions::default(),
+        },
+    )
+    .await?;
+    print_run(cli, &id, "ios", created)
+}
+
+async fn run_latest_android(
+    cli: &Cli,
+    providers: &Providers,
+    devices: &[Device],
+) -> Result<(), Failure> {
+    let Some(provider) = providers.android_catalog.as_ref() else {
+        return Err(Failure::new(
+            1,
+            "the Android provider is unavailable".to_string(),
+        ));
+    };
+    let catalog = provider.catalog().await.map_err(Failure::from_sim)?;
+    let image = catalog
+        .images_for_host()
+        .filter(|image| image.installed)
+        .max_by_key(|image| image.api)
+        .ok_or_else(|| Failure::new(1, "no installed Android system image".to_string()))?;
+    let profile = catalog
+        .profiles
+        .iter()
+        .find(|profile| profile.id == "pixel_9")
+        .or_else(|| {
+            catalog
+                .profiles
+                .iter()
+                .find(|profile| profile.id == "medium_phone")
+        })
+        .or_else(|| catalog.profiles.first())
+        .ok_or_else(|| Failure::new(1, "no Android hardware profiles".to_string()))?;
+
+    let existing = devices.iter().find(|device| {
+        device.platform == Platform::Android
+            && device.os_version.contains(&format!("API {}", image.api))
+    });
+    let (id, created) = if let Some(device) = existing {
+        (device.id.clone(), false)
+    } else {
+        let name = format!("SimRack_API_{}", image.api);
+        let id = match provider
+            .create(&CreateOptions {
+                name: name.clone(),
+                device_type: profile.id.clone(),
+                runtime: image.package.clone(),
+            })
+            .await
+        {
+            Ok(id) => (id, true),
+            Err(error) => {
+                let listed = providers.list().await.map_err(Failure::from_sim)?;
+                if let Some(device) = listed.iter().find(|device| device.name == name) {
+                    (device.id.clone(), false)
+                } else {
+                    return Err(Failure::from_sim(error));
+                }
+            }
+        };
+        id
+    };
+
+    dispatch(
+        providers,
+        Command::Boot {
+            id: id.clone(),
+            options: BootOptions::default(),
+        },
+    )
+    .await?;
+    print_run(cli, &id, "android", created)
+}
+
+fn print_run(cli: &Cli, id: &DeviceId, platform: &str, created: bool) -> Result<(), Failure> {
+    if cli.json {
+        println!(
+            "{}",
+            serde_json::to_string(&RunJson {
+                ok: true,
+                id: id.to_string(),
+                platform: platform.to_string(),
+                created,
+            })
+            .map_err(|error| Failure::error(format!("could not encode JSON: {error}")))?
+        );
+    } else {
+        println!("{id}");
+    }
+    Ok(())
+}
+
+fn version_rank(value: &str) -> u64 {
+    let mut rank = 0u64;
+    let mut part = 0u64;
+    for character in value.chars() {
+        if let Some(digit) = character.to_digit(10) {
+            part = part.saturating_mul(10).saturating_add(u64::from(digit));
+        } else if part > 0 {
+            rank = rank.saturating_mul(100).saturating_add(part);
+            part = 0;
+        }
+    }
+    if part > 0 {
+        rank = rank.saturating_mul(100).saturating_add(part);
+    }
+    rank
+}
+
+async fn wait_until_booted(
+    providers: &Providers,
+    id: &DeviceId,
+    timeout: Duration,
+) -> Result<(), Failure> {
+    let deadline = Instant::now() + timeout;
 
     loop {
         let devices = providers.list().await.map_err(Failure::from_sim)?;
@@ -1186,6 +1584,47 @@ struct SuccessJson<'a> {
     ok: bool,
     id: String,
     action: &'a str,
+}
+
+#[derive(Serialize)]
+struct WaitBootedJson<'a> {
+    ok: bool,
+    id: String,
+    state: &'a str,
+}
+
+#[derive(Serialize)]
+struct UpJson {
+    ok: bool,
+    booted: Vec<String>,
+    missing: Vec<String>,
+    errors: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct RunJson {
+    ok: bool,
+    id: String,
+    platform: String,
+    created: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct UpFile {
+    #[serde(default)]
+    devices: Vec<UpDevice>,
+}
+
+#[derive(Debug, Deserialize)]
+struct UpDevice {
+    #[serde(default)]
+    name: String,
+    #[serde(default = "default_true")]
+    boot: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 fn print_list(devices: &[Device], json: bool, quiet: bool) -> Result<(), Failure> {

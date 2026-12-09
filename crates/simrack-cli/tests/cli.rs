@@ -364,3 +364,90 @@ fn doctor_json_matches_the_documented_shape() {
         .expect("accessibility row");
     assert_eq!(accessibility["status"], "optional");
 }
+
+#[test]
+fn wait_booted_json_reports_a_booted_device() {
+    let output =
+        stdout(simrack().args(["wait-booted", "iPhone 17 Pro", "--timeout", "1", "--json"]));
+    let value: Value = serde_json::from_str(&output).expect("valid JSON");
+    assert_eq!(value["ok"], true);
+    assert_eq!(value["id"], format!("ios:{IOS_UDID}"));
+    assert_eq!(value["state"], "booted");
+}
+
+#[test]
+fn wait_booted_timeout_exits_one() {
+    let output = simrack()
+        .args(["wait-booted", "Pixel 9a", "--timeout", "0"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("timed out"), "{stderr}");
+}
+
+#[test]
+fn run_latest_boots_the_newest_fake_device() {
+    for (platform, prefix) in [("ios", "ios:"), ("android", "android:")] {
+        let output = stdout(simrack().args(["run", platform, "--latest", "--json"]));
+        let value: Value = serde_json::from_str(&output).expect("valid JSON");
+        assert_eq!(value["ok"], true);
+        assert_eq!(value["platform"], platform);
+        assert!(
+            value["id"].as_str().unwrap_or_default().starts_with(prefix),
+            "{output}"
+        );
+    }
+}
+
+#[test]
+fn up_json_boots_known_devices_and_reports_missing() {
+    let temp = tempfile::TempDir::new().unwrap();
+    std::fs::write(
+        temp.path().join("simrack.json"),
+        r#"{ "devices": [
+            { "name": "Pixel 9a" },
+            { "name": "Ghost Phone", "boot": true }
+        ] }"#,
+    )
+    .unwrap();
+
+    let output = simrack()
+        .current_dir(temp.path())
+        .args(["up", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let value: Value = serde_json::from_slice(&output.stdout).expect("valid JSON");
+    assert_eq!(value["ok"], false);
+    assert_eq!(value["booted"], serde_json::json!(["android:Pixel_9a"]));
+    assert_eq!(value["missing"], serde_json::json!(["Ghost Phone"]));
+    assert_eq!(value["errors"], serde_json::json!([]));
+}
+
+#[test]
+fn up_with_a_missing_file_exits_two() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let output = simrack()
+        .current_dir(temp.path())
+        .args(["up", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("simrack.json"), "{stderr}");
+}
+
+#[test]
+fn up_with_invalid_json_exits_two() {
+    let temp = tempfile::TempDir::new().unwrap();
+    std::fs::write(temp.path().join("simrack.json"), "{not json").unwrap();
+    let output = simrack()
+        .current_dir(temp.path())
+        .args(["up", "--json"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("valid simrack.json"), "{stderr}");
+}
