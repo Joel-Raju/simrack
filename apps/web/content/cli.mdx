@@ -1,0 +1,516 @@
+# CLI reference
+
+Generated from the clap command tree by `cargo xtask docs`.
+
+This document contains the help content for the `simrack` command-line program.
+
+**Command Overview:**
+
+* [`simrack`](#simrack)
+* [`simrack list`](#simrack-list)
+* [`simrack wait-booted`](#simrack-wait-booted)
+* [`simrack up`](#simrack-up)
+* [`simrack run`](#simrack-run)
+* [`simrack doctor`](#simrack-doctor)
+* [`simrack boot`](#simrack-boot)
+* [`simrack shutdown`](#simrack-shutdown)
+* [`simrack restart`](#simrack-restart)
+* [`simrack wipe`](#simrack-wipe)
+* [`simrack delete`](#simrack-delete)
+* [`simrack record`](#simrack-record)
+* [`simrack record start`](#simrack-record-start)
+* [`simrack record stop`](#simrack-record-stop)
+* [`simrack screenshot`](#simrack-screenshot)
+* [`simrack rotate`](#simrack-rotate)
+* [`simrack location`](#simrack-location)
+* [`simrack location set`](#simrack-location-set)
+* [`simrack location clear`](#simrack-location-clear)
+* [`simrack shell`](#simrack-shell)
+* [`simrack open-url`](#simrack-open-url)
+* [`simrack push`](#simrack-push)
+* [`simrack sdk`](#simrack-sdk)
+* [`simrack sdk list`](#simrack-sdk-list)
+* [`simrack sdk install`](#simrack-sdk-install)
+* [`simrack sdk install-ios`](#simrack-sdk-install-ios)
+* [`simrack expo`](#simrack-expo)
+* [`simrack expo open`](#simrack-expo-open)
+* [`simrack rn`](#simrack-rn)
+* [`simrack rn dev-menu`](#simrack-rn-dev-menu)
+* [`simrack rn reload`](#simrack-rn-reload)
+* [`simrack flutter`](#simrack-flutter)
+* [`simrack flutter run`](#simrack-flutter-run)
+
+## `simrack`
+
+Create and control iOS Simulators and Android emulators
+
+**Usage:** `simrack [OPTIONS] <COMMAND>`
+
+**Subcommands:**
+
+* `list` — List simulators and emulators
+* `wait-booted` — Wait until a device reports Booted
+* `up` — Boot the devices listed in simrack.json
+* `run` — Boot the newest installed runtime's default device
+* `doctor` — Check the local simulator toolchain
+* `boot` — Boot a device
+* `shutdown` — Shut down a device
+* `restart` — Restart a device
+* `wipe` — Erase a device's data
+* `delete` — Delete a device
+* `record` — Start or stop screen recording
+* `screenshot` — Take a screenshot of a booted device
+* `rotate` — Rotate a booted device
+* `location` — Set or clear a device's simulated location
+* `shell` — Open an interactive shell (Android; iOS has no shell)
+* `open-url` — Open a URL on a device
+* `push` — Send a push notification payload (iOS)
+* `sdk` — List or install Android SDK packages and iOS runtimes
+* `expo` — Open an Expo project on a booted device
+* `rn` — React Native developer helpers (Android)
+* `flutter` — Run a Flutter project on a booted device
+
+**Options:**
+
+* `--json` — Print machine-readable JSON
+* `--quiet` — Suppress human-readable success output
+
+
+
+## `simrack list`
+
+List simulators and emulators
+
+**Usage:** `simrack list`
+
+
+
+## `simrack wait-booted`
+
+Wait until a device reports Booted
+
+**Usage:** `simrack wait-booted [OPTIONS] <DEVICE>`
+
+**Arguments:**
+
+* `<DEVICE>` — Device id, UDID/AVD name, exact name, or unique prefix
+
+**Options:**
+
+* `--timeout <TIMEOUT>` — Maximum seconds to wait
+
+  Default value: `120`
+
+
+
+## `simrack up`
+
+Boot the devices listed in simrack.json
+
+**Usage:** `simrack up [OPTIONS]`
+
+**Options:**
+
+* `--file <FILE>` — Project file to read
+
+  Default value: `simrack.json`
+
+
+
+## `simrack run`
+
+Boot the newest installed runtime's default device
+
+**Usage:** `simrack run [OPTIONS] <PLATFORM>`
+
+**Arguments:**
+
+* `<PLATFORM>` — Platform to run
+
+  Possible values: `ios`, `android`
+
+
+**Options:**
+
+* `--latest` — Use the newest installed runtime
+
+
+
+## `simrack doctor`
+
+Check the local simulator toolchain
+
+**Usage:** `simrack doctor`
+
+
+
+## `simrack boot`
+
+Boot a device
+
+**Usage:** `simrack boot [OPTIONS] <DEVICE>`
+
+**Arguments:**
+
+* `<DEVICE>` — Device id, UDID/AVD name, exact name, or unique prefix
+
+**Options:**
+
+* `--wait` — Wait until the device reports Booted
+* `--cold` — Boot without restoring a snapshot
+* `--headless` — Boot without a window (Android only)
+
+
+
+## `simrack shutdown`
+
+Shut down a device
+
+**Usage:** `simrack shutdown <DEVICE>`
+
+**Arguments:**
+
+* `<DEVICE>` — Device id, UDID/AVD name, exact name, or unique prefix
+
+
+
+## `simrack restart`
+
+Restart a device
+
+**Usage:** `simrack restart [OPTIONS] <DEVICE>`
+
+**Arguments:**
+
+* `<DEVICE>` — Device id, UDID/AVD name, exact name, or unique prefix
+
+**Options:**
+
+* `--cold` — Restart without restoring a snapshot
+* `--headless` — Restart without a window (Android only)
+
+
+
+## `simrack wipe`
+
+Erase a device's data
+
+**Usage:** `simrack wipe [OPTIONS] <DEVICE>`
+
+**Arguments:**
+
+* `<DEVICE>` — Device id, UDID/AVD name, exact name, or unique prefix
+
+**Options:**
+
+* `--yes` — Skip the confirmation prompt
+
+
+
+## `simrack delete`
+
+Delete a device
+
+**Usage:** `simrack delete [OPTIONS] <DEVICE>`
+
+**Arguments:**
+
+* `<DEVICE>` — Device id, UDID/AVD name, exact name, or unique prefix
+
+**Options:**
+
+* `--yes` — Skip the confirmation prompt
+
+
+
+## `simrack record`
+
+Start or stop screen recording
+
+**Usage:** `simrack record <COMMAND>`
+
+**Subcommands:**
+
+* `start` — Start recording a booted device
+* `stop` — Stop recording and finalize the file
+
+
+
+## `simrack record start`
+
+Start recording a booted device
+
+**Usage:** `simrack record start [OPTIONS] <DEVICE>`
+
+**Arguments:**
+
+* `<DEVICE>` — Device id, UDID/AVD name, exact name, or unique prefix
+
+**Options:**
+
+* `-o`, `--out <OUT>` — Output path (defaults to ~/Pictures/SimRack/...)
+
+
+
+## `simrack record stop`
+
+Stop recording and finalize the file
+
+**Usage:** `simrack record stop <DEVICE>`
+
+**Arguments:**
+
+* `<DEVICE>` — Device id, UDID/AVD name, exact name, or unique prefix
+
+
+
+## `simrack screenshot`
+
+Take a screenshot of a booted device
+
+**Usage:** `simrack screenshot [OPTIONS] <DEVICE>`
+
+**Arguments:**
+
+* `<DEVICE>` — Device id, UDID/AVD name, exact name, or unique prefix
+
+**Options:**
+
+* `-o`, `--out <OUT>` — Output path (defaults to ~/Pictures/SimRack/...)
+* `--clipboard` — Copy the screenshot to the clipboard
+
+
+
+## `simrack rotate`
+
+Rotate a booted device
+
+**Usage:** `simrack rotate <DEVICE> [DIRECTION]`
+
+**Arguments:**
+
+* `<DEVICE>` — Device id, UDID/AVD name, exact name, or unique prefix
+* `<DIRECTION>` — Rotation direction
+
+  Default value: `right`
+
+  Possible values: `left`, `right`
+
+
+
+
+## `simrack location`
+
+Set or clear a device's simulated location
+
+**Usage:** `simrack location <DEVICE> <COMMAND>`
+
+**Subcommands:**
+
+* `set` — Set the simulated latitude and longitude
+* `clear` — Clear the simulated location (iOS)
+
+**Arguments:**
+
+* `<DEVICE>` — Device id, UDID/AVD name, exact name, or unique prefix
+
+
+
+## `simrack location set`
+
+Set the simulated latitude and longitude
+
+**Usage:** `simrack location set <LATITUDE> <LONGITUDE>`
+
+**Arguments:**
+
+* `<LATITUDE>` — Latitude, -90..90
+* `<LONGITUDE>` — Longitude, -180..180
+
+
+
+## `simrack location clear`
+
+Clear the simulated location (iOS)
+
+**Usage:** `simrack location clear`
+
+
+
+## `simrack shell`
+
+Open an interactive shell (Android; iOS has no shell)
+
+**Usage:** `simrack shell <DEVICE>`
+
+**Arguments:**
+
+* `<DEVICE>` — Device id, UDID/AVD name, exact name, or unique prefix
+
+
+
+## `simrack open-url`
+
+Open a URL on a device
+
+**Usage:** `simrack open-url <DEVICE> <URL>`
+
+**Arguments:**
+
+* `<DEVICE>` — Device id, UDID/AVD name, exact name, or unique prefix
+* `<URL>` — URL with an explicit scheme, e.g. https://example.com
+
+
+
+## `simrack push`
+
+Send a push notification payload (iOS)
+
+**Usage:** `simrack push <DEVICE> <BUNDLE_ID> <PAYLOAD>`
+
+**Arguments:**
+
+* `<DEVICE>` — Device id, UDID/AVD name, exact name, or unique prefix
+* `<BUNDLE_ID>` — Target app bundle id
+* `<PAYLOAD>` — Path to the JSON payload file
+
+
+
+## `simrack sdk`
+
+List or install Android SDK packages and iOS runtimes
+
+**Usage:** `simrack sdk <COMMAND>`
+
+**Subcommands:**
+
+* `list` — List Android system images
+* `install` — Install an Android SDK package, e.g. system-images;android-36;google_apis;arm64-v8a
+* `install-ios` — Download the latest iOS simulator runtime with Xcode
+
+
+
+## `simrack sdk list`
+
+List Android system images
+
+**Usage:** `simrack sdk list`
+
+
+
+## `simrack sdk install`
+
+Install an Android SDK package, e.g. system-images;android-36;google_apis;arm64-v8a
+
+**Usage:** `simrack sdk install <PACKAGE>`
+
+**Arguments:**
+
+* `<PACKAGE>`
+
+
+
+## `simrack sdk install-ios`
+
+Download the latest iOS simulator runtime with Xcode
+
+**Usage:** `simrack sdk install-ios [PLATFORM]`
+
+**Arguments:**
+
+* `<PLATFORM>` — Platform to download: iOS, watchOS, tvOS, or visionOS
+
+  Default value: `iOS`
+
+**Options:**
+
+* `--version <VERSION>` — OS version to download, e.g. 26.2. Defaults to the latest
+
+
+
+## `simrack expo`
+
+Open an Expo project on a booted device
+
+**Usage:** `simrack expo <COMMAND>`
+
+**Subcommands:**
+
+* `open` — Open the local Expo dev server on a device
+
+
+
+## `simrack expo open`
+
+Open the local Expo dev server on a device
+
+**Usage:** `simrack expo open <DEVICE>`
+
+**Arguments:**
+
+* `<DEVICE>` — Device id, UDID/AVD name, exact name, or unique prefix
+
+
+
+## `simrack rn`
+
+React Native developer helpers (Android)
+
+**Usage:** `simrack rn <COMMAND>`
+
+**Subcommands:**
+
+* `dev-menu` — Open the React Native dev menu
+* `reload` — Reload the React Native JavaScript bundle
+
+
+
+## `simrack rn dev-menu`
+
+Open the React Native dev menu
+
+**Usage:** `simrack rn dev-menu <DEVICE>`
+
+**Arguments:**
+
+* `<DEVICE>` — Device id, UDID/AVD name, exact name, or unique prefix
+
+
+
+## `simrack rn reload`
+
+Reload the React Native JavaScript bundle
+
+**Usage:** `simrack rn reload <DEVICE>`
+
+**Arguments:**
+
+* `<DEVICE>` — Device id, UDID/AVD name, exact name, or unique prefix
+
+
+
+## `simrack flutter`
+
+Run a Flutter project on a booted device
+
+**Usage:** `simrack flutter <COMMAND>`
+
+**Subcommands:**
+
+* `run` — Run the project with `flutter run -d <device>`
+
+
+
+## `simrack flutter run`
+
+Run the project with `flutter run -d <device>`
+
+**Usage:** `simrack flutter run [OPTIONS] <DEVICE>`
+
+**Arguments:**
+
+* `<DEVICE>` — Device id, UDID/AVD name, exact name, or unique prefix
+
+**Options:**
+
+* `--project <PROJECT>` — Flutter project directory (defaults to the current directory)

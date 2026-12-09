@@ -7,9 +7,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use clap::{Parser, Subcommand};
+use clap::Parser;
 use serde::{Deserialize, Serialize};
 use simrack_android::AndroidProvider;
+use simrack_cli::cli::{
+    Cli, Commands, ExpoCommand, FlutterCommand, LocationCommand, RecordCommand, RnCommand,
+    SdkCommand,
+};
 use simrack_core::env::{self, EnvCheck, EnvCommand, EnvInputs, EnvOutput, EnvRunner};
 use simrack_core::location::Location;
 use simrack_core::openurl;
@@ -26,292 +30,6 @@ use simrack_proc::{RealRunner, ToolCommand, ToolRunner};
 use simrack_sdk::{Download, DownloadEvent, DownloadManager, DownloadState, LicenseChoice};
 use tokio::sync::Notify;
 use tokio::time::{sleep, timeout};
-
-#[derive(Debug, Parser)]
-#[command(
-    name = "simrack",
-    version,
-    about = "Create and control iOS Simulators and Android emulators"
-)]
-struct Cli {
-    /// Print machine-readable JSON.
-    #[arg(long, global = true)]
-    json: bool,
-
-    /// Suppress human-readable success output.
-    #[arg(long, global = true)]
-    quiet: bool,
-
-    #[command(subcommand)]
-    command: Commands,
-}
-
-#[derive(Debug, Subcommand)]
-enum Commands {
-    /// List simulators and emulators.
-    List,
-
-    /// Wait until a device reports Booted.
-    WaitBooted {
-        /// Device id, UDID/AVD name, exact name, or unique prefix.
-        device: String,
-
-        /// Maximum seconds to wait.
-        #[arg(long, default_value_t = 120)]
-        timeout: u64,
-    },
-
-    /// Boot the devices listed in simrack.json.
-    Up {
-        /// Project file to read.
-        #[arg(long, default_value = "simrack.json")]
-        file: PathBuf,
-    },
-
-    /// Boot the newest installed runtime's default device.
-    Run {
-        /// Platform to run.
-        #[arg(value_parser = ["ios", "android"])]
-        platform: String,
-
-        /// Use the newest installed runtime.
-        #[arg(long)]
-        latest: bool,
-    },
-
-    /// Check the local simulator toolchain.
-    Doctor,
-
-    /// Boot a device.
-    Boot {
-        /// Device id, UDID/AVD name, exact name, or unique prefix.
-        device: String,
-
-        /// Wait until the device reports Booted.
-        #[arg(long)]
-        wait: bool,
-
-        /// Boot without restoring a snapshot.
-        #[arg(long)]
-        cold: bool,
-
-        /// Boot without a window (Android only).
-        #[arg(long)]
-        headless: bool,
-    },
-
-    /// Shut down a device.
-    Shutdown {
-        /// Device id, UDID/AVD name, exact name, or unique prefix.
-        device: String,
-    },
-
-    /// Restart a device.
-    Restart {
-        /// Device id, UDID/AVD name, exact name, or unique prefix.
-        device: String,
-
-        /// Restart without restoring a snapshot.
-        #[arg(long)]
-        cold: bool,
-
-        /// Restart without a window (Android only).
-        #[arg(long)]
-        headless: bool,
-    },
-
-    /// Erase a device's data.
-    Wipe {
-        /// Device id, UDID/AVD name, exact name, or unique prefix.
-        device: String,
-
-        /// Skip the confirmation prompt.
-        #[arg(long)]
-        yes: bool,
-    },
-
-    /// Delete a device.
-    Delete {
-        /// Device id, UDID/AVD name, exact name, or unique prefix.
-        device: String,
-
-        /// Skip the confirmation prompt.
-        #[arg(long)]
-        yes: bool,
-    },
-
-    /// Start or stop screen recording.
-    Record {
-        #[command(subcommand)]
-        command: RecordCommand,
-    },
-
-    /// Take a screenshot of a booted device.
-    Screenshot {
-        /// Device id, UDID/AVD name, exact name, or unique prefix.
-        device: String,
-
-        /// Output path (defaults to ~/Pictures/SimRack/...).
-        #[arg(short, long)]
-        out: Option<PathBuf>,
-
-        /// Copy the screenshot to the clipboard.
-        #[arg(long)]
-        clipboard: bool,
-    },
-
-    /// Rotate a booted device.
-    Rotate {
-        /// Device id, UDID/AVD name, exact name, or unique prefix.
-        device: String,
-
-        /// Rotation direction.
-        #[arg(value_parser = ["left", "right"], default_value = "right")]
-        direction: String,
-    },
-
-    /// Set or clear a device's simulated location.
-    Location {
-        /// Device id, UDID/AVD name, exact name, or unique prefix.
-        device: String,
-
-        #[command(subcommand)]
-        command: LocationCommand,
-    },
-
-    /// Open an interactive shell (Android; iOS has no shell).
-    Shell {
-        /// Device id, UDID/AVD name, exact name, or unique prefix.
-        device: String,
-    },
-
-    /// Open a URL on a device.
-    OpenUrl {
-        /// Device id, UDID/AVD name, exact name, or unique prefix.
-        device: String,
-
-        /// URL with an explicit scheme, e.g. https://example.com.
-        url: String,
-    },
-
-    /// Send a push notification payload (iOS).
-    Push {
-        /// Device id, UDID/AVD name, exact name, or unique prefix.
-        device: String,
-
-        /// Target app bundle id.
-        bundle_id: String,
-
-        /// Path to the JSON payload file.
-        payload: PathBuf,
-    },
-
-    /// List or install Android SDK packages.
-    Sdk {
-        #[command(subcommand)]
-        command: SdkCommand,
-    },
-
-    /// Open an Expo project on a booted device.
-    Expo {
-        #[command(subcommand)]
-        command: ExpoCommand,
-    },
-
-    /// React Native developer helpers (Android).
-    Rn {
-        #[command(subcommand)]
-        command: RnCommand,
-    },
-
-    /// Run a Flutter project on a booted device.
-    Flutter {
-        #[command(subcommand)]
-        command: FlutterCommand,
-    },
-}
-
-#[derive(Debug, Subcommand)]
-enum FlutterCommand {
-    /// Run the project with `flutter run -d <device>`.
-    Run {
-        /// Device id, UDID/AVD name, exact name, or unique prefix.
-        device: String,
-
-        /// Flutter project directory (defaults to the current directory).
-        #[arg(long)]
-        project: Option<PathBuf>,
-    },
-}
-
-#[derive(Debug, Subcommand)]
-enum ExpoCommand {
-    /// Open the local Expo dev server on a device.
-    Open {
-        /// Device id, UDID/AVD name, exact name, or unique prefix.
-        device: String,
-    },
-}
-
-#[derive(Debug, Subcommand)]
-enum RnCommand {
-    /// Open the React Native dev menu.
-    DevMenu {
-        /// Device id, UDID/AVD name, exact name, or unique prefix.
-        device: String,
-    },
-
-    /// Reload the React Native JavaScript bundle.
-    Reload {
-        /// Device id, UDID/AVD name, exact name, or unique prefix.
-        device: String,
-    },
-}
-
-#[derive(Debug, Subcommand)]
-enum SdkCommand {
-    /// List Android system images.
-    List,
-
-    /// Install an Android SDK package, e.g. system-images;android-36;google_apis;arm64-v8a.
-    Install { package: String },
-}
-
-#[derive(Debug, Subcommand)]
-enum LocationCommand {
-    /// Set the simulated latitude and longitude.
-    Set {
-        /// Latitude, -90..90.
-        #[arg(allow_hyphen_values = true)]
-        latitude: String,
-
-        /// Longitude, -180..180.
-        #[arg(allow_hyphen_values = true)]
-        longitude: String,
-    },
-
-    /// Clear the simulated location (iOS).
-    Clear,
-}
-
-#[derive(Debug, Subcommand)]
-enum RecordCommand {
-    /// Start recording a booted device.
-    Start {
-        /// Device id, UDID/AVD name, exact name, or unique prefix.
-        device: String,
-
-        /// Output path (defaults to ~/Pictures/SimRack/...).
-        #[arg(short, long)]
-        out: Option<PathBuf>,
-    },
-
-    /// Stop recording and finalize the file.
-    Stop {
-        /// Device id, UDID/AVD name, exact name, or unique prefix.
-        device: String,
-    },
-}
 
 struct Providers {
     ios: Arc<dyn DeviceProvider>,
@@ -1115,6 +833,27 @@ async fn run_sdk(cli: &Cli, command: &SdkCommand) -> Result<(), Failure> {
             cancel_task.abort();
             result
         }
+        SdkCommand::InstallIos { platform, version } => {
+            let cancel = Arc::new(Notify::new());
+            let cancel_task = {
+                let cancel = cancel.clone();
+                tokio::spawn(async move {
+                    if tokio::signal::ctrl_c().await.is_ok() {
+                        cancel.notify_one();
+                    }
+                })
+            };
+            let quiet = cli.quiet;
+            let download = manager
+                .download_ios(platform, version.as_deref(), cancel, |event| {
+                    if let DownloadEvent::Update(download) = event {
+                        print_download(&download, quiet);
+                    }
+                })
+                .await;
+            cancel_task.abort();
+            finish_ios_runtime_download(&download.map_err(Failure::from_sim)?, platform, quiet)
+        }
     }
 }
 
@@ -1190,6 +929,33 @@ fn finish_download(download: &Download, package: &str, quiet: bool) -> Result<()
         _ => Err(Failure::error(format!(
             "install did not complete for {package} ({})",
             download.state
+        ))),
+    }
+}
+
+fn finish_ios_runtime_download(
+    download: &Download,
+    platform: &str,
+    quiet: bool,
+) -> Result<(), Failure> {
+    match download.state {
+        DownloadState::Completed => {
+            if !quiet {
+                eprintln!("\nDownloaded the {platform} simulator runtime");
+            }
+            Ok(())
+        }
+        DownloadState::Cancelled => {
+            if !quiet {
+                eprintln!("\nCancelled the {platform} simulator runtime download");
+            }
+            Ok(())
+        }
+        DownloadState::Failed => Err(Failure::error(format!(
+            "the {platform} simulator runtime download failed"
+        ))),
+        state => Err(Failure::error(format!(
+            "the {platform} simulator runtime download did not complete ({state})"
         ))),
     }
 }

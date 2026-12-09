@@ -1,0 +1,58 @@
+# Environment check
+
+Settings → Environment checks the tools SimRack depends on and reports what is
+missing before an action fails.
+
+## What is checked
+
+- Xcode and the active developer directory.
+- `simctl` and at least one installed iOS runtime.
+- The Android SDK location and its `platform-tools`.
+- `adb`, the emulator binary and installed system images.
+- A usable JDK for the Android tools.
+- macOS Accessibility access for iOS rotation, which is optional.
+
+Each failed check carries a short fix hint. Nothing is installed or accepted for
+you.
+
+## Common fixes
+
+### Xcode is missing or not selected
+
+Install Xcode from the App Store, open it once, then select it:
+
+```sh
+sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+```
+
+### `simctl` cannot find a runtime
+
+Open Xcode → Settings → Platforms and install an iOS runtime. Reload SimRack
+after the download finishes.
+
+### The Android SDK is not found
+
+Set the SDK path in Settings → General, or make sure `ANDROID_HOME` or
+`ANDROID_SDK_ROOT` points at the SDK. SimRack checks the usual
+`~/Library/Android/sdk` location as well.
+
+### `adb` or the emulator is missing
+
+Install the Android SDK Platform-Tools and the emulator package through Android
+Studio or `sdkmanager`. SimRack never accepts SDK licenses automatically.
+
+### No system image
+
+Create or install an AVD with a system image first. The New device wizard lists
+the images it can see and shows the download size before anything starts.
+
+### JDK not found
+
+Install a JDK 17 or newer and point SimRack at it in Settings, or set
+`JAVA_HOME`. Gradle and the Android tools use the same setting.
+
+### Rotation is unavailable
+
+iOS rotation needs macOS Accessibility access. SimRack explains why before
+asking. If you decline, the rest of the app still works and the rotate controls
+stay hidden.

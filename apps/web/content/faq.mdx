@@ -1,0 +1,46 @@
+# FAQ
+
+## Why can I not change iOS Simulator RAM or storage?
+
+`simctl` does not expose RAM or storage resizing for iOS Simulators. SimRack
+hides those controls instead of pretending they work. Android emulators do
+expose RAM and storage, so the resource controls appear there.
+
+## Why is iOS rotation opt-in?
+
+Rotation uses macOS Accessibility access to drive the Simulator window. SimRack
+asks once, explains the permission, and leaves the controls hidden if you
+decline. Android rotation uses `adb` and needs no extra permission.
+
+## Does SimRack send usage data?
+
+No. There is no telemetry, no analytics and no account. The only network traffic
+is the SDK or runtime download you start yourself. Read the
+[privacy note](/privacy).
+
+## Does SimRack install Xcode or the Android SDK?
+
+No. It checks for the tools and points you at the missing piece. Android SDK
+downloads are explicit, size-first and never accept a license for you.
+
+## Does it work with React Native, Expo, Flutter and Kotlin Multiplatform?
+
+Yes. Each integration boots the right device and then hands off to the normal
+toolchain. See the [integration guides](/integrations).
+
+## Why macOS only?
+
+v1 targets macOS because both simulator toolchains and the Accessibility-based
+iOS rotation live there. Windows and Linux come after v1 and are not part of this
+plan.
+
+## Is SimRack free?
+
+Yes. The source is MIT licensed. Slint is used under its royalty-free desktop
+license and is attributed in the app's About dialog. The site carries no Slint
+badge.
+
+## Where are logs and settings?
+
+Settings live in the app's config directory. Logs stay in
+`~/Library/Logs/SimRack` and are never uploaded.

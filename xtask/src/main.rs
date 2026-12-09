@@ -42,12 +42,13 @@ fn run() -> Result<()> {
         ["tokens"] => generate(false),
         ["tokens", "--check"] => generate(true),
         ["contrast"] | ["contrast", "--table"] => print_contrast(),
+        ["docs"] => generate_docs(),
         _ => usage(),
     }
 }
 
 fn usage() -> ! {
-    eprintln!("usage: cargo xtask tokens [--check] | contrast [--table]");
+    eprintln!("usage: cargo xtask tokens [--check] | contrast [--table] | docs");
     std::process::exit(2);
 }
 
@@ -407,6 +408,68 @@ fn relative_luminance(hex: &str) -> Result<f64> {
         }
     };
     Ok(0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b))
+}
+
+fn generate_docs() -> Result<()> {
+    let root = repo_root();
+    let content = root.join("apps/web/content");
+    let integrations = content.join("integrations");
+
+    let cli = clap_markdown::help_markdown::<simrack_cli::cli::Cli>();
+    let cli = strip_first_title(&cli).replace('↴', "");
+    let cli = cli.split("\n\n<hr/>").next().unwrap_or(&cli).trim_end();
+    let cli = cli
+        .lines()
+        .map(|line| line.strip_prefix("###### ").unwrap_or(line))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let cli = format!(
+        "# CLI reference\n\nGenerated from the clap command tree by `cargo xtask docs`.\n\n{cli}\n"
+    );
+    write_doc(&content.join("cli.mdx"), &cli)?;
+
+    let mut shortcuts = String::from(
+        "# Keyboard shortcuts\n\n\
+         Global shortcuts are disabled while a text field has focus or the command palette is open.\n\n",
+    );
+    for shortcut in simrack_ui::shortcuts::SHORTCUTS {
+        shortcuts.push_str(&format!("- `{}` — {}\n", shortcut.keys, shortcut.label));
+    }
+    write_doc(&content.join("shortcuts.mdx"), &shortcuts)?;
+
+    let guides = [
+        ("expo-rn.md", "react-native.mdx"),
+        ("flutter.md", "flutter.mdx"),
+        ("kmp.md", "kotlin-multiplatform.mdx"),
+    ];
+    for (source, target) in guides {
+        let text = fs::read_to_string(root.join("docs/integrations").join(source))?;
+        let body = strip_first_title(&text);
+        write_doc(&integrations.join(target), &body)?;
+    }
+
+    Ok(())
+}
+
+/// Guides live in integration pages that supply their own H1.
+fn strip_first_title(text: &str) -> String {
+    let text = text.trim_start();
+    let body = match text.split_once('\n') {
+        Some((first, rest)) if first.starts_with("# ") => rest.trim_start(),
+        _ => text,
+    };
+    format!("{}\n", body.trim_end())
+}
+
+fn write_doc(path: &Path, content: &str) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let current = fs::read_to_string(path).unwrap_or_default();
+    if current != content {
+        fs::write(path, content)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

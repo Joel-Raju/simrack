@@ -11,5 +11,8 @@ name = "xtask"
 path = "src/main.rs"
 
 [dependencies]
+clap-markdown = "0.1.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+simrack-cli = { path = "../crates/simrack-cli" }
+simrack-ui = { path = "../crates/simrack-ui" }

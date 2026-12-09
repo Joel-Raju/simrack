@@ -1,0 +1,4 @@
+# Root-relative docs links point at App Router routes.
+root_dir = "apps/web/src/app"
+# Dynamic routes do not exist as files; Next builds every generated slug.
+exclude = ["integrations/(react-native|flutter|kotlin-multiplatform)$"]

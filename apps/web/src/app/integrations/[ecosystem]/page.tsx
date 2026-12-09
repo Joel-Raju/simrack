@@ -1,13 +1,23 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { ComponentType } from "react";
 
+import FlutterGuide from "@content/integrations/flutter.mdx";
+import KotlinGuide from "@content/integrations/kotlin-multiplatform.mdx";
+import ReactNativeGuide from "@content/integrations/react-native.mdx";
 import { findIntegration, integrations } from "@/lib/integrations";
 import { pageMetadata } from "@/lib/metadata";
 import styles from "@/styles/content.module.css";
 
 type PageProps = {
   params: Promise<{ ecosystem: string }>;
+};
+
+const guides: Record<string, ComponentType> = {
+  "react-native": ReactNativeGuide,
+  flutter: FlutterGuide,
+  "kotlin-multiplatform": KotlinGuide,
 };
 
 export const dynamicParams = false;
@@ -36,6 +46,8 @@ export default async function IntegrationPage({ params }: PageProps) {
     notFound();
   }
 
+  const Guide = guides[integration.slug];
+
   return (
     <main id="main" className={styles.main}>
       <article className={styles.prose}>
@@ -55,10 +67,17 @@ export default async function IntegrationPage({ params }: PageProps) {
 
         <div className={styles.note}>
           <p>
-            The full guide lives in the repository at <code>{integration.doc}</code>. It covers
-            device ids, failure messages and platform limits.
+            This guide is generated from <code>{integration.doc}</code>. It covers device ids,
+            failure messages and platform limits.
           </p>
         </div>
+
+        {Guide ? (
+          <>
+            <h2>Full guide</h2>
+            <Guide />
+          </>
+        ) : null}
 
         <div className={styles.pageLinks}>
           <Link href="/docs">Back to the docs</Link>

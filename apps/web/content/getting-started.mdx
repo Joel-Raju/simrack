@@ -1,0 +1,58 @@
+# Getting started
+
+SimRack wraps the simulator tools already on your Mac. It does not install Xcode
+or the Android SDK for you, and it does not replace them.
+
+## What you need
+
+- macOS 13 or newer.
+- Xcode with at least one iOS runtime for iOS Simulators.
+- The Android SDK, an emulator and a system image for Android emulators.
+- Rust and `just` if you are building SimRack from source.
+
+## Build and open the app
+
+```sh
+git clone https://github.com/Joel-Raju/simrack.git
+cd simrack
+just run
+```
+
+`just run` builds the desktop app, wraps it in `target/debug/SimRack.app` and
+launches it. Signed downloads will arrive with the first release.
+
+## Boot your first device
+
+1. Pick a device in the sidebar. Shut-down devices are grouped separately from
+   booted ones.
+2. Press **Boot** in the console. The state line updates while the device starts.
+3. When the LED turns green, the runtime controls become active.
+
+The console shows only the controls that device supports. iOS Simulators have no
+RAM or storage resize because `simctl` does not expose one.
+
+## Use the CLI
+
+```sh
+simrack list
+simrack boot "iPhone 17 Pro" --wait
+simrack screenshot "iPhone 17 Pro"
+```
+
+Every command that reports data supports `--json`. `--wait` returns once the
+device reports Booted, so scripts can run the next step immediately.
+
+## Integrations
+
+Boot the device first, then hand off to your app toolchain:
+
+- [React Native and Expo](/integrations/react-native)
+- [Flutter](/integrations/flutter)
+- [Kotlin Multiplatform](/integrations/kotlin-multiplatform)
+
+## Next steps
+
+- [Check your environment](/docs/environment)
+- [Read the FAQ](/docs/faq)
+- [Keyboard shortcuts](/docs/shortcuts)
+- [CLI reference](/docs/cli)
