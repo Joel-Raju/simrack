@@ -57,7 +57,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M7-02 React Native and Expo (P0 ·HUMAN gate) | done | 5fc48fb + e814d9e | `cargo test -p simrack-cli expo` 2 + `rn` 1 passed · real Expo project loaded via `expo open` on iOS; Android `rn dev-menu`/`reload` ok (human-approved) · `just verify` exit 0 |
 | M7-03 Flutter (P0) | done | f923d9f | `cargo test -p simrack-cli flutter` 3 passed · throwaway Flutter project ran on iPhone 17 Pro via `simrack flutter run` · `just verify` exit 0 |
 | M7-04 Kotlin Multiplatform (STRETCH) | done | 00fe62b | `./gradlew build` in plugin + sample BUILD SUCCESSFUL (JDK 25) · throwaway project booted iPhone 17 Pro via `simrackBootIos`; missing CLI exit 1 with install hint; removed + simulator shut down · `just verify` exit 0 |
-| M7-05 URL scheme `simrack://` (STRETCH) | todo | | |
+| M7-05 URL scheme `simrack://` (STRETCH) | done | 514d859 | `cargo test -p simrack-desktop url_scheme` 3 passed · packaged `open "simrack://boot?device=iPhone%2017%20Pro"` selected and booted the simulator (human-approved) · `just verify` exit 0 |
 | M8-01 Next.js app and shell (P0) | todo | | |
 | M8-02 Landing page and tactile hero demo (P0) | todo | | |
 | M8-03 Docs (P0) | todo | | |
