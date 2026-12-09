@@ -90,15 +90,17 @@ v1.
 
 ### GitHub Releases
 
-Download the latest `.dmg` from
+Once a tagged release is published, download the latest `.dmg` from
 [GitHub Releases](https://github.com/Joel-Raju/simrack/releases/latest), open it
-and drag SimRack to Applications.
+and drag SimRack to Applications. Until then, the `Desktop DMG` workflow builds
+an unsigned artifact on every push to `main`; download it from the latest
+Actions run.
 
-The DMG is built by the `Desktop DMG` workflow on every push to `main`. On a
-`v*` tag it is attached to the GitHub Release. Signed and notarized builds are
-produced when the Apple Developer secrets are configured; otherwise the app is
-unsigned and macOS requires right-click → **Open** the first time. The setup is
-documented in [`docs/release.md`](docs/release.md).
+Tagging `v0.1.0` (or any `v*` tag) publishes the DMG and its SHA-256 file on the
+GitHub Release. Signed and notarized builds are produced when the Apple
+Developer secrets are configured; otherwise the app is unsigned and macOS
+requires right-click → **Open** the first time. The setup is documented in
+[`docs/release.md`](docs/release.md).
 
 ### Homebrew
 
