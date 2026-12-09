@@ -93,7 +93,11 @@ Do not start a task before these inputs exist.
 | M9-05 | all P0 tasks |
 
 ## Blocked
-(none)
+- M9-03 — needs a paid Apple Developer Program membership and the five signing
+  secrets (`APPLE_CERTIFICATE_P12_BASE64`, `APPLE_CERTIFICATE_PASSWORD`,
+  `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`). Human: enroll, add the
+  secrets, then run the first signed/notarized DMG. M9-04's release tag and
+  Homebrew test, and M9-05 acceptance, wait on this.
 
 ## Notes for next session
 
