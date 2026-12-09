@@ -4,6 +4,7 @@ node_modules/
 .pnpm-store/
 .turbo/
 .next/
+.lighthouseci/
 dist/
 .tools/
 .DS_Store
@@ -11,3 +12,4 @@ dist/
 pnpm-debug.log*
 .env
 .env.*
+*.tsbuildinfo

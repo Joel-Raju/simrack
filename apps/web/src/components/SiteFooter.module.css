@@ -1,0 +1,29 @@
+.footer {
+  border-top: 1px solid var(--color-shadow-dark);
+  margin-top: 80px;
+}
+
+.inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  width: min(100%, var(--page-width));
+  margin: 0 auto;
+  padding: 26px var(--page-pad) 40px;
+}
+
+.copy {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--type-caption);
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  font-family: var(--font-mono);
+  font-size: var(--type-mono-label);
+}

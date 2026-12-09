@@ -3,8 +3,25 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "build": "echo 'web build placeholder'",
-    "lint": "echo 'web lint placeholder'",
-    "typecheck": "echo 'web typecheck placeholder'"
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
+    "lighthouse": "lhci autorun"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@lhci/cli": "0.15.1",
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "eslint": "9.39.2",
+    "eslint-config-next": "16.5.1",
+    "typescript": "5.9.3"
   }
 }
