@@ -52,7 +52,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M6-02 Tray menu (P0 ·HUMAN gate) | done | 9be92b8 | `cargo test -p simrack-ui tray` 5 passed · pinned device booted/stopped from the menu-bar tray, screenshot/open/quit checked (human-approved) · `just verify` exit 0 |
 | M6-03 Errors, empty states, copy (P0) | done | d94db99 | `cargo test -p simrack-core error_copy` 1 passed · text-only UI exclamation grep: none · `just verify` exit 0 |
 | M6-04 Accessibility and contrast audit (P0 ·HUMAN gate) | done | 47a243a | `cargo xtask contrast` 38 checks, 0 failed (blocking) · keyboard-only walkthrough + VoiceOver spot check (human-approved) · `just verify` exit 0 |
-| M6-05 Light/dark QA (P0 ·HUMAN gate) | done | — | hardcoded-color grep: none · 10 screenshots in `docs/screens/` approved in both themes (human-approved) · `just verify` exit 0 |
+| M6-05 Light/dark QA (P0 ·HUMAN gate) | done | f96d3c9 | hardcoded-color grep: none · 10 screenshots in `docs/screens/` approved in both themes (human-approved) · `just verify` exit 0 |
 | M7-01 Scriptable CLI additions (P0) | todo | | |
 | M7-02 React Native and Expo (P0) | todo | | |
 | M7-03 Flutter (P0) | todo | | |
