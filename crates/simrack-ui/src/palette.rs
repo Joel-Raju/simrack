@@ -202,20 +202,32 @@ impl PaletteModel {
     }
 
     fn global_items(&self) -> Vec<PaletteItem> {
-        vec![PaletteItem {
-            key: "action:env".to_string(),
-            title: "Environment check".to_string(),
-            subtitle: "Xcode, Android SDK, Java and Accessibility".to_string(),
-            group: "Actions".to_string(),
-            enabled: true,
-            reason: String::new(),
-            kind: "action".to_string(),
-            score: 0,
-        }]
+        vec![
+            PaletteItem {
+                key: "action:env".to_string(),
+                title: "Environment check".to_string(),
+                subtitle: "Xcode, Android SDK, Java and Accessibility".to_string(),
+                group: "Actions".to_string(),
+                enabled: true,
+                reason: String::new(),
+                kind: "action".to_string(),
+                score: 0,
+            },
+            PaletteItem {
+                key: "action:settings".to_string(),
+                title: "Settings".to_string(),
+                subtitle: "Theme, login, terminal and Android SDK path".to_string(),
+                group: "Actions".to_string(),
+                enabled: true,
+                reason: String::new(),
+                kind: "action".to_string(),
+                score: 0,
+            },
+        ]
     }
 
     fn resolve(&self, key: &str) -> Option<PaletteItem> {
-        if key == "action:env" {
+        if key == "action:env" || key == "action:settings" {
             return self.global_items().into_iter().find(|item| item.key == key);
         }
         if let Some(id) = key.strip_prefix("device:") {
@@ -474,6 +486,9 @@ mod tests {
         assert_eq!(row.title, "Environment check");
         assert_eq!(row.group, "Actions");
         assert!(row.enabled);
+
+        model.set_query("settings");
+        assert!(model.rows().iter().any(|row| row.key == "action:settings"));
     }
 
     #[test]

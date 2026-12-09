@@ -32,6 +32,10 @@ impl ActionController {
         self.confirm_destructive
     }
 
+    pub fn set_confirm_destructive(&mut self, confirm: bool) {
+        self.confirm_destructive = confirm;
+    }
+
     pub fn is_busy(&self, id: &DeviceId) -> bool {
         self.in_flight.contains(id)
     }

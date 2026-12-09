@@ -49,8 +49,19 @@ impl AndroidProvider {
     }
 
     pub fn from_env(runner: Arc<dyn ToolRunner>) -> Self {
+        Self::from_env_with_override(None, runner)
+    }
+
+    pub fn from_env_with_override(
+        override_root: Option<&Path>,
+        runner: Arc<dyn ToolRunner>,
+    ) -> Self {
         let avd_home = crate::default_avd_home();
-        Self::new(AndroidSdk::discover(), runner, avd_home)
+        Self::new(
+            AndroidSdk::discover_with_override(override_root),
+            runner,
+            avd_home,
+        )
     }
 
     /// Override the 120 s boot budget, mainly so timeout paths are testable.

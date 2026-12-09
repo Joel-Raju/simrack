@@ -1,9 +1,11 @@
 //! SimRack desktop application: window, tokio bridge, config and theme.
 
 mod actions;
+mod app_menu;
 mod config;
 mod logging;
 mod onboarding;
+mod settings;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -40,11 +42,12 @@ use simrack_ui::console::{console_capabilities, ConsoleModel};
 use simrack_ui::env::EnvModel;
 use simrack_ui::palette::PaletteModel;
 use simrack_ui::resources::ResourceModel;
+use simrack_ui::shortcuts::SHORTCUTS;
 use simrack_ui::sidebar::{SidebarFilter, SidebarModel};
 use simrack_ui::wizard::{
     CreateRequest, ImageOption, ProfileOption, WizardCatalog, WizardLimits, WizardModel,
 };
-use simrack_ui::{MainWindow, SavedSpotRow};
+use simrack_ui::{MainWindow, SavedSpotRow, ShortcutRow};
 use slint::ComponentHandle;
 use tokio::runtime::Handle;
 use tokio::sync::{watch, Notify};
@@ -52,6 +55,7 @@ use tokio::sync::{watch, Notify};
 use crate::actions::{command_for_action, ActionController};
 use crate::config::{resolve_dark, AppPaths, Config};
 use crate::onboarding::StartScreen;
+use crate::settings::{LaunchAgent, SettingsPage};
 
 thread_local! {
     static SIDEBAR: Rc<RefCell<SidebarModel>> = Rc::new(RefCell::new(SidebarModel::new()));
@@ -79,6 +83,7 @@ thread_local! {
     static STORE_READY: Cell<bool> = const { Cell::new(false) };
     static RESOURCES: RefCell<Option<ResourceModel>> = const { RefCell::new(None) };
     static RESOURCE_HOST: RefCell<Option<ResourceHost>> = const { RefCell::new(None) };
+    static SETTINGS_ERROR: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
 enum DialogIntent {
@@ -197,7 +202,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .enable_all()
         .build()?;
 
-    let providers = Providers::from_env()?;
+    let providers = Providers::from_env(&config)?;
     PROVIDERS.with(|slot| *slot.borrow_mut() = Some(providers.clone()));
     let dispatcher = Dispatcher::new(providers.ios.clone(), providers.android.clone());
     ACTIONS.with(|slot| {
@@ -414,6 +419,86 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_env_action(move |row_id, action| {
         if let Some(ui) = weak.upgrade() {
             run_env_action(&ui, row_id.as_str(), action.as_str(), &env_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    ui.on_settings_page_chosen(move |page| {
+        if let Some(ui) = weak.upgrade() {
+            ui.set_settings_page(page);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let settings_handle = handle.clone();
+    ui.on_settings_theme_chosen(move |index| {
+        if let Some(ui) = weak.upgrade() {
+            set_settings_theme(&ui, index, &settings_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let settings_handle = handle.clone();
+    ui.on_settings_launch_at_login_set(move |enabled| {
+        if let Some(ui) = weak.upgrade() {
+            set_settings_launch_at_login(&ui, enabled, &settings_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let settings_handle = handle.clone();
+    ui.on_settings_show_in_menu_bar_set(move |enabled| {
+        if let Some(ui) = weak.upgrade() {
+            set_show_in_menu_bar(&ui, enabled, &settings_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let settings_handle = handle.clone();
+    ui.on_settings_confirm_destructive_set(move |enabled| {
+        if let Some(ui) = weak.upgrade() {
+            set_confirm_destructive(&ui, enabled, &settings_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let settings_handle = handle.clone();
+    ui.on_settings_terminal_chosen(move |terminal| {
+        if let Some(ui) = weak.upgrade() {
+            set_terminal(&ui, terminal.as_str(), &settings_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let settings_handle = handle.clone();
+    ui.on_settings_sdk_choose(move || {
+        if let Some(ui) = weak.upgrade() {
+            choose_sdk_path(&ui, &settings_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let settings_handle = handle.clone();
+    ui.on_settings_sdk_clear(move || {
+        if let Some(ui) = weak.upgrade() {
+            clear_sdk_path(&ui, &settings_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let settings_handle = handle.clone();
+    ui.on_settings_reduce_motion_set(move |value| {
+        if let Some(ui) = weak.upgrade() {
+            set_reduce_motion(&ui, value, &settings_handle);
+        }
+    });
+
+    let weak = ui.as_weak();
+    let settings_handle = handle.clone();
+    ui.on_settings_open_url(move |url| {
+        if let Some(ui) = weak.upgrade() {
+            let _ = ui;
+            open_settings_url(&url, &settings_handle);
         }
     });
 
@@ -680,6 +765,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     slint::Timer::single_shot(Duration::from_millis(150), set_macos_dock_icon);
+    slint::Timer::single_shot(
+        Duration::from_millis(300),
+        app_menu::install_about_menu_handler,
+    );
+    slint::Timer::single_shot(
+        Duration::from_millis(1200),
+        app_menu::install_about_menu_handler,
+    );
+    let about_timer = slint::Timer::default();
+    let about_weak = ui.as_weak();
+    about_timer.start(
+        slint::TimerMode::Repeated,
+        Duration::from_millis(150),
+        move || {
+            if app_menu::ABOUT_REQUESTED.swap(false, Ordering::SeqCst) {
+                if let Some(ui) = about_weak.upgrade() {
+                    open_settings(&ui, SettingsPage::About);
+                }
+            }
+        },
+    );
     ui.run()?;
 
     let recordings: Vec<_> = RECORDINGS.with(|slot| slot.borrow_mut().drain().collect());
@@ -717,7 +823,7 @@ struct Providers {
 }
 
 impl Providers {
-    fn from_env() -> Result<Self, SimError> {
+    fn from_env(config: &Config) -> Result<Self, SimError> {
         if std::env::var("SIMRACK_FAKE").as_deref() == Ok("1") {
             let (ios, android) = simrack_fixtures::FakeProvider::load()?;
             return Ok(Self {
@@ -726,11 +832,13 @@ impl Providers {
             });
         }
 
+        let sdk_path = config.sdk_path.as_deref().map(std::path::Path::new);
         Ok(Self {
             ios: Arc::new(simrack_ios::IosProvider::new(Arc::new(RealRunner))),
-            android: Arc::new(simrack_android::AndroidProvider::from_env(Arc::new(
-                RealRunner,
-            ))),
+            android: Arc::new(simrack_android::AndroidProvider::from_env_with_override(
+                sdk_path,
+                Arc::new(RealRunner),
+            )),
         })
     }
 
@@ -749,6 +857,14 @@ impl Providers {
 fn handle_action(ui: &MainWindow, action: &str, handle: &Handle) {
     if action == "env" {
         open_env_screen(ui, handle);
+        return;
+    }
+    if action == "settings" {
+        open_settings(ui, SettingsPage::General);
+        return;
+    }
+    if action == "about" {
+        open_settings(ui, SettingsPage::About);
         return;
     }
 
@@ -2953,6 +3069,216 @@ fn run_env_action(ui: &MainWindow, row_id: &str, action: &str, handle: &Handle) 
         }
         _ => {}
     }
+}
+
+fn open_settings(ui: &MainWindow, page: SettingsPage) {
+    SETTINGS_ERROR.with(|slot| {
+        *slot.borrow_mut() = String::new();
+    });
+    ui.set_settings_page(page.index());
+    apply_settings(ui);
+    ui.set_settings_open(true);
+}
+
+fn apply_settings(ui: &MainWindow) {
+    CONFIG.with(|slot| {
+        let config = slot.borrow();
+        let Some(config) = config.as_ref() else {
+            return;
+        };
+        ui.set_settings_theme(settings::theme_index(config.theme));
+        ui.set_settings_launch_at_login(config.launch_at_login);
+        ui.set_settings_show_in_menu_bar(config.show_in_menu_bar);
+        ui.set_settings_confirm_destructive(config.confirm_destructive);
+        ui.set_settings_terminal(
+            if settings::terminal_index(config.terminal.as_deref()) == 1 {
+                "iterm"
+            } else {
+                "terminal"
+            }
+            .into(),
+        );
+        ui.set_settings_sdk_path(config.sdk_path.clone().unwrap_or_default().into());
+        ui.set_settings_reduce_motion(settings::reduce_motion(
+            config.reduce_motion,
+            config::os_reduce_motion(),
+        ));
+    });
+
+    ui.set_settings_config_path(
+        CONFIG_PATH
+            .with(|slot| slot.borrow().clone())
+            .map(|path| path.display().to_string())
+            .unwrap_or_default()
+            .into(),
+    );
+    ui.set_settings_version(env!("CARGO_PKG_VERSION").into());
+    ui.set_settings_sdk_error(SETTINGS_ERROR.with(|slot| slot.borrow().clone()).into());
+    ui.set_settings_device_count(SIDEBAR.with(|model| model.borrow().total_count() as i32));
+
+    let rows: Vec<ShortcutRow> = SHORTCUTS
+        .iter()
+        .map(|shortcut| ShortcutRow {
+            keys: shortcut.keys.into(),
+            label: shortcut.label.into(),
+        })
+        .collect();
+    ui.set_settings_shortcuts(rows_model(rows));
+}
+
+fn set_settings_theme(ui: &MainWindow, index: i32, handle: &Handle) {
+    let theme = settings::theme_from_index(index);
+    CONFIG.with(|slot| {
+        if let Some(config) = slot.borrow_mut().as_mut() {
+            config.theme = theme;
+        }
+    });
+    ui.set_dark(settings::apply_theme(theme, config::os_is_dark()));
+    apply_settings(ui);
+    persist_config(handle);
+}
+
+fn set_settings_launch_at_login(ui: &MainWindow, enabled: bool, handle: &Handle) {
+    let Some(agent) = LaunchAgent::for_current_app() else {
+        apply_settings(ui);
+        show_toast(
+            ui,
+            "Could not locate the SimRack app bundle.".to_string(),
+            "Run SimRack from SimRack.app to enable this setting.",
+            "",
+        );
+        return;
+    };
+
+    let weak = ui.as_weak();
+    let save_handle = handle.clone();
+    handle.spawn(async move {
+        let result = settings::set_launch_at_login(&agent, enabled, &RealRunner).await;
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(ui) = weak.upgrade() else {
+                return;
+            };
+            match result {
+                Ok(()) => {
+                    CONFIG.with(|slot| {
+                        if let Some(config) = slot.borrow_mut().as_mut() {
+                            config.launch_at_login = enabled;
+                        }
+                    });
+                    apply_settings(&ui);
+                    persist_config(&save_handle);
+                }
+                Err(error) => {
+                    apply_settings(&ui);
+                    show_toast(
+                        &ui,
+                        error.user_message(),
+                        &error.fix_hint().unwrap_or_default(),
+                        "",
+                    );
+                }
+            }
+        });
+    });
+}
+
+fn set_show_in_menu_bar(ui: &MainWindow, enabled: bool, handle: &Handle) {
+    CONFIG.with(|slot| {
+        if let Some(config) = slot.borrow_mut().as_mut() {
+            config.show_in_menu_bar = enabled;
+        }
+    });
+    apply_settings(ui);
+    persist_config(handle);
+}
+
+fn set_confirm_destructive(ui: &MainWindow, enabled: bool, handle: &Handle) {
+    CONFIG.with(|slot| {
+        if let Some(config) = slot.borrow_mut().as_mut() {
+            config.confirm_destructive = enabled;
+        }
+    });
+    ACTIONS.with(|slot| {
+        if let Some(controller) = slot.borrow_mut().as_mut() {
+            controller.set_confirm_destructive(enabled);
+        }
+    });
+    apply_settings(ui);
+    persist_config(handle);
+}
+
+fn set_terminal(ui: &MainWindow, terminal: &str, handle: &Handle) {
+    let value = settings::terminal_value(if terminal == "iterm" { 1 } else { 0 });
+    CONFIG.with(|slot| {
+        if let Some(config) = slot.borrow_mut().as_mut() {
+            config.terminal = value;
+        }
+    });
+    apply_settings(ui);
+    persist_config(handle);
+}
+
+fn set_reduce_motion(ui: &MainWindow, value: bool, handle: &Handle) {
+    CONFIG.with(|slot| {
+        if let Some(config) = slot.borrow_mut().as_mut() {
+            config.reduce_motion = Some(value);
+        }
+    });
+    ui.set_reduced_motion(value);
+    apply_settings(ui);
+    persist_config(handle);
+}
+
+fn choose_sdk_path(ui: &MainWindow, handle: &Handle) {
+    let Some(path) = settings::choose_directory("Choose the Android SDK folder") else {
+        return;
+    };
+    match settings::validate_sdk_path(&path) {
+        Ok(()) => {
+            CONFIG.with(|slot| {
+                if let Some(config) = slot.borrow_mut().as_mut() {
+                    config.sdk_path = Some(path.display().to_string());
+                }
+            });
+            SETTINGS_ERROR.with(|slot| {
+                *slot.borrow_mut() = String::new();
+            });
+            apply_settings(ui);
+            persist_config(handle);
+            show_toast(
+                ui,
+                "Android SDK path saved".to_string(),
+                "Restart SimRack to use the new path.",
+                "",
+            );
+        }
+        Err(message) => {
+            SETTINGS_ERROR.with(|slot| {
+                *slot.borrow_mut() = message.clone();
+            });
+            apply_settings(ui);
+        }
+    }
+}
+
+fn clear_sdk_path(ui: &MainWindow, handle: &Handle) {
+    CONFIG.with(|slot| {
+        if let Some(config) = slot.borrow_mut().as_mut() {
+            config.sdk_path = None;
+        }
+    });
+    SETTINGS_ERROR.with(|slot| {
+        *slot.borrow_mut() = String::new();
+    });
+    apply_settings(ui);
+    persist_config(handle);
+}
+
+fn open_settings_url(url: &str, handle: &Handle) {
+    let url = url.to_string();
+    handle.spawn(async move {
+        let _ = RealRunner.run(ToolCommand::new("open").arg(url)).await;
+    });
 }
 
 fn open_wizard(ui: &MainWindow, handle: &Handle) {

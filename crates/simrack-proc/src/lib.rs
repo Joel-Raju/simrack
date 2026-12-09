@@ -157,8 +157,22 @@ impl ToolStream {
         }
 
         match tokio::time::timeout(Duration::from_secs(3), self.child.wait()).await {
-            Ok(Ok(_)) => Ok(()),
-            Ok(Err(error)) => Err(error.into()),
+            Ok(Ok(_)) => {
+                #[cfg(unix)]
+                unsafe {
+                    // The shell can exit on SIGINT while its children survive.
+                    // Kill the group again now that the leader is reaped.
+                    libc::kill(-(self.pid as libc::pid_t), libc::SIGKILL);
+                }
+                Ok(())
+            }
+            Ok(Err(error)) => {
+                #[cfg(unix)]
+                unsafe {
+                    libc::kill(-(self.pid as libc::pid_t), libc::SIGKILL);
+                }
+                Err(error.into())
+            }
             Err(_) => {
                 #[cfg(unix)]
                 unsafe {
@@ -609,12 +623,24 @@ mod tests {
 
         stream.cancel().await.unwrap();
 
-        // Signal 0 only checks whether the process still exists. Poll because
-        // the kernel may need a moment to reap the child under test load.
+        // Signal 0 only checks whether the process still exists, and a killed
+        // child can remain a zombie until it is reaped. Poll and treat a
+        // zombie as dead.
         let mut alive = true;
-        for _ in 0..40 {
+        let child_pid_string = child_pid.to_string();
+        for _ in 0..60 {
             alive = unsafe { libc::kill(child_pid, 0) } == 0;
             if !alive {
+                break;
+            }
+            let stat = RealRunner
+                .run(ToolCommand::new("ps").args(["-o", "stat=", "-p", child_pid_string.as_str()]))
+                .await
+                .ok()
+                .map(|output| output.stdout_lossy())
+                .unwrap_or_default();
+            if stat.trim_start().starts_with('Z') {
+                alive = false;
                 break;
             }
             tokio::time::sleep(Duration::from_millis(50)).await;

@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { ConsoleKey, DeviceRow, EnvRow, PaletteRow, SavedSpotRow, WizardOptionRow, WizardStepRow } from "types.slint";
+import { ConsoleKey, DeviceRow, EnvRow, PaletteRow, SavedSpotRow, ShortcutRow, WizardOptionRow, WizardStepRow } from "types.slint";
 import { Console } from "console.slint";
 import { Motion } from "motion.slint";
 import { Sidebar } from "sidebar.slint";
@@ -8,6 +8,7 @@ import { Palette } from "palette.slint";
 import { SimScrollView } from "scrollview.slint";
 import { DeviceWizard } from "wizard.slint";
 import { EnvScreen } from "env.slint";
+import { SettingsScreen } from "settings.slint";
 
 export component MainWindow inherits Window {
     title: "SimRack";
@@ -181,7 +182,34 @@ export component MainWindow inherits Window {
     callback env-recheck();
     callback env-action(string, string);
 
-    out property <bool> globals-enabled: !root.palette-open && !sidebar.search-focused && !root.wizard-open && !root.env-open;
+    // Settings screen.
+    in-out property <bool> settings-open: false;
+    in-out property <int> settings-page: 0;
+    in property <int> settings-theme: 0;
+    in property <bool> settings-launch-at-login: false;
+    in property <bool> settings-show-in-menu-bar: true;
+    in property <bool> settings-confirm-destructive: true;
+    in property <string> settings-terminal: "terminal";
+    in property <string> settings-sdk-path: "";
+    in property <string> settings-sdk-error: "";
+    in property <string> settings-config-path: "";
+    in property <bool> settings-reduce-motion: false;
+    in property <[ShortcutRow]> settings-shortcuts: [];
+    in property <string> settings-version: "";
+    in property <int> settings-device-count: 0;
+    callback settings-close();
+    callback settings-page-chosen(int);
+    callback settings-theme-chosen(int);
+    callback settings-launch-at-login-set(bool);
+    callback settings-show-in-menu-bar-set(bool);
+    callback settings-confirm-destructive-set(bool);
+    callback settings-terminal-chosen(string);
+    callback settings-sdk-choose();
+    callback settings-sdk-clear();
+    callback settings-reduce-motion-set(bool);
+    callback settings-open-url(string);
+
+    out property <bool> globals-enabled: !root.palette-open && !sidebar.search-focused && !root.wizard-open && !root.env-open && !root.settings-open;
 
     shortcuts := FocusScope {
         width: 100%;
@@ -206,6 +234,11 @@ export component MainWindow inherits Window {
                 if (root.env-open) {
                     root.env-open = false;
                     root.env-close();
+                    return accept;
+                }
+                if (root.settings-open) {
+                    root.settings-open = false;
+                    root.settings-close();
                     return accept;
                 }
             }
@@ -483,6 +516,41 @@ export component MainWindow inherits Window {
         }
         recheck => { root.env-recheck(); }
         action(id, action-id) => { root.env-action(id, action-id); }
+    }
+
+    SettingsScreen {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        open: root.settings-open;
+        page: root.settings-page;
+        theme: root.settings-theme;
+        launch-at-login: root.settings-launch-at-login;
+        show-in-menu-bar: root.settings-show-in-menu-bar;
+        confirm-destructive: root.settings-confirm-destructive;
+        terminal: root.settings-terminal;
+        sdk-path: root.settings-sdk-path;
+        sdk-error: root.settings-sdk-error;
+        config-path: root.settings-config-path;
+        reduce-motion: root.settings-reduce-motion;
+        shortcuts: root.settings-shortcuts;
+        version: root.settings-version;
+        device-count: root.settings-device-count;
+        close => {
+            root.settings-open = false;
+            root.settings-close();
+        }
+        page-chosen(page) => { root.settings-page-chosen(page); }
+        theme-chosen(theme) => { root.settings-theme-chosen(theme); }
+        launch-at-login-set(enabled) => { root.settings-launch-at-login-set(enabled); }
+        show-in-menu-bar-set(enabled) => { root.settings-show-in-menu-bar-set(enabled); }
+        confirm-destructive-set(enabled) => { root.settings-confirm-destructive-set(enabled); }
+        terminal-chosen(terminal) => { root.settings-terminal-chosen(terminal); }
+        sdk-choose => { root.settings-sdk-choose(); }
+        sdk-clear => { root.settings-sdk-clear(); }
+        reduce-motion-set(value) => { root.settings-reduce-motion-set(value); }
+        open-url(url) => { root.settings-open-url(url); }
     }
 
     Toast {

@@ -13,11 +13,24 @@ import { MainWindow } from "main_window.slint";
 import { Motion } from "motion.slint";
 import { Palette } from "palette.slint";
 import { Sidebar } from "sidebar.slint";
-import { ConsoleKey, DeviceRow, EnvRow, PaletteRow, SavedSpotRow, WizardOptionRow, WizardStepRow } from "types.slint";
+import { ConsoleKey, DeviceRow, EnvRow, PaletteRow, SavedSpotRow, ShortcutRow, WizardOptionRow, WizardStepRow } from "types.slint";
 import { DeviceWizard } from "wizard.slint";
 import { EnvScreen } from "env.slint";
+import { SettingsScreen } from "settings.slint";
 
-export { ConsoleKey, DeviceRow, EnvRow, GalleryWindow, FocusOrderProbe, MainWindow, Motion, PaletteRow, SavedSpotRow, WizardOptionRow, WizardStepRow }
+export { ConsoleKey, DeviceRow, EnvRow, GalleryWindow, FocusOrderProbe, MainWindow, Motion, PaletteRow, SavedSpotRow, ShortcutRow, WizardOptionRow, WizardStepRow }
+
+export component SettingsProbe inherits Window {
+    SettingsScreen {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        open: true;
+        page: 4;
+        version: "0.1.0";
+    }
+}
 
 export component SidebarProbe inherits Window {
     in property <[DeviceRow]> devices: [];
