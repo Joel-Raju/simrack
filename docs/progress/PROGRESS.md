@@ -63,7 +63,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M8-03 Docs (P0) | done | 8ab4864 | `cargo xtask docs && git diff --exit-code` clean · `lychee apps/web/content --offline` 39 OK / 0 errors · `pnpm turbo run lint typecheck build` 3 successful · axe 0 violations on `/`, `/docs`, `/docs/getting-started`, `/docs/cli`, `/integrations/flutter` · `just verify` exit 0 |
 | M8-04 Download page and SEO (P0) | done | e91b119 + 88b84d6 | `pnpm turbo run lint typecheck build` 3 successful · Lighthouse mobile `/` 0.94, `/integrations` 0.98, `/download` 0.97 perf; 1.00 a11y/SEO · axe 0 violations · `just verify` exit 0 · live at https://simrack.vercel.app with canonical, sitemap, robots and JSON-LD on the production origin (human connected Vercel) |
 | M9-01 Security and robustness review (P0) | done | 1cca836 | process `Command` outside `simrack-proc`: none · `cargo audit` 0 vulnerabilities / 7 documented unmaintained warnings · `cargo deny check` ok · proptests for simctl JSON + sdkmanager list 1 passed each · `just verify` exit 0 · `docs/security-review.md` complete (Apple Events entitlement deferred to M9-03) |
-| M9-02 Packaging (P0) | todo | | |
+| M9-02 Packaging (P0) | done | 316b753 | `scripts/release/macos.sh` produced `dist/SimRack-0.1.0.dmg` (23 MB) · `lipo -info` x86_64 + arm64 for app and CLI · `plutil -lint` OK · licenses include MIT, Slint royalty-free, OFL fonts and Lucide · human confirmed `dist/SimRack.app` opens · `just verify` exit 0 |
 | M9-03 Sign and notarize (P0 ·HUMAN gate) | todo | | |
 | M9-04 Release workflow and Homebrew (P0) | todo | | |
 | M9-05 Traceability and acceptance (P0 ·HUMAN gate) | todo | | |
