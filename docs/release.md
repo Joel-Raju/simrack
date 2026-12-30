@@ -69,7 +69,7 @@ CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
 The release publishing and Homebrew cask steps are in M9-04.
 
 
-Local CSR, key, `.cer` and `.p12` work belongs in `.signing/`, which is
+Local CSR, key, `.cer` and `.p12` work belongs in `signing/`, which is
 gitignored along with `*.p12`, `*.pem`, `*.key`, `*.cer` and
 `*.certSigningRequest`. Never commit signing material or its base64 form.
 
