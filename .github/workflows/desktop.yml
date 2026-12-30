@@ -2,7 +2,6 @@ name: Desktop DMG
 
 on:
   push:
-    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -15,6 +14,8 @@ concurrency:
 
 jobs:
   dmg:
+    # DMG signing/notarization and release asset upload are owner-only.
+    if: github.actor == github.repository_owner
     runs-on: macos-15-intel
     env:
       APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
@@ -82,7 +83,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish tagged release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && github.actor == github.repository_owner
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

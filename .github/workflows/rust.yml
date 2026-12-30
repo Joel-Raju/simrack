@@ -14,6 +14,8 @@ concurrency:
 
 jobs:
   rust-verify:
+    # Heavy macOS Rust verification is owner-triggered only.
+    if: github.actor == github.repository_owner
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -27,6 +29,7 @@ jobs:
       - run: just verify
 
   perf:
+    if: github.actor == github.repository_owner
     runs-on: macos-latest
     # Report-only through 2026-12-14 (one week), then remove
     # continue-on-error to make the budgets blocking.
