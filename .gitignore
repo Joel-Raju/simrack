@@ -13,3 +13,12 @@ pnpm-debug.log*
 .env
 .env.*
 *.tsbuildinfo
+
+# Local Apple signing material — never commit.
+.signing/
+*.p12
+*.p12.b64
+*.pem
+*.key
+*.cer
+*.certSigningRequest
