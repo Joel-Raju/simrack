@@ -14,6 +14,7 @@ ADRs are written while the evidence is fresh, not at release time. If a decision
 | 0004 | Android emulator control | accepted (M0-08; fixtures recorded) |
 | 0005 | v1 visual decisions: Cloud palette, focus ring, Night key, icons | accepted (planning) |
 | 0006 | Tray integration | accepted (M0-05; built-in SystemTrayIcon) |
+| 0007 | Owner-only heavy CI and release builds | accepted (2026-12-30; owner-triggered DMG/Rust) |
 
 ## Rules
 

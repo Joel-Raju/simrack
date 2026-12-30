@@ -75,10 +75,11 @@ gitignored along with `*.p12`, `*.pem`, `*.key`, `*.cer` and
 
 ## Desktop DMG workflow
 
-`.github/workflows/desktop.yml` builds a universal app on every push to `main`
-and uploads `SimRack-<version>.dmg` plus its SHA-256 file as an Actions
-artifact. On a `v*` tag it also creates the GitHub Release and uploads both
-files, which is what `/download` reads through the GitHub API.
+`.github/workflows/desktop.yml` builds a universal app only for `v*` tags or
+manual `workflow_dispatch` runs by the repository owner (see ADR 0007). It
+uploads `SimRack-<version>.dmg` plus its SHA-256 file as an Actions artifact;
+on a `v*` tag it also creates the GitHub Release and uploads both files, which
+is what `/download` reads through the GitHub API.
 
 The workflow signs with a Developer ID Application certificate when these
 repository secrets exist:
