@@ -173,7 +173,7 @@ it.
   `com.apple.security.automation.apple-events`. The release script passes the
   entitlements file to `codesign`; inspect the signed app with
   `codesign -d --entitlements :- dist/SimRack.app`.
-- Developer ID signing and notarization still need the paid Apple Developer
-  Program secrets and the human Gatekeeper check.
+- Developer ID signing and notarization still need the App Store Connect API
+  key secrets and the human Gatekeeper check.
 - The unmaintained `cargo audit` warnings should be revisited when the pinned
   Slint version moves.

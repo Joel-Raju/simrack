@@ -81,16 +81,47 @@ uploads `SimRack-<version>.dmg` plus its SHA-256 file as an Actions artifact;
 on a `v*` tag it also creates the GitHub Release and uploads both files, which
 is what `/download` reads through the GitHub API.
 
-The workflow signs with a Developer ID Application certificate when these
-repository secrets exist:
+The workflow signs with a Developer ID Application certificate and notarizes
+with an App Store Connect API key when these repository secrets exist:
 
 | Secret | Value |
 |---|---|
 | `APPLE_CERTIFICATE_P12_BASE64` | Base64 of a `.p12` containing the Developer ID Application certificate and private key |
 | `APPLE_CERTIFICATE_PASSWORD` | Password for that `.p12` |
-| `APPLE_ID` | Apple Developer account email |
-| `APPLE_TEAM_ID` | Apple Developer team id |
-| `APPLE_APP_PASSWORD` | App-specific password for notarization |
+| `APPLE_API_KEY_P8_BASE64` | Base64 of the App Store Connect API key `AuthKey_<KEYID>.p8` |
+| `APPLE_API_KEY_ID` | Key ID shown in App Store Connect |
+| `APPLE_API_ISSUER` | Issuer ID shown in App Store Connect |
+
+The legacy `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_PASSWORD` secrets remain
+supported as a fallback when the API key secrets are absent.
+
+### Create the notarization API key
+
+1. Open App Store Connect → **Users and Access → Integrations → App Store
+   Connect API → Team Keys**.
+2. Create a key named `SimRack Notarization` with Developer or Admin access.
+3. Download the `.p8` immediately (Apple only offers it once) and save it as
+   `signing/AuthKey_<KEYID>.p8`.
+4. Copy the **Key ID** and **Issuer ID** from the same page.
+5. Add the secrets:
+
+   ```sh
+   base64 -i signing/AuthKey_<KEYID>.p8 -o signing/AuthKey.p8.b64
+   gh secret set APPLE_API_KEY_P8_BASE64 --repo Joel-Raju/simrack < signing/AuthKey.p8.b64
+   gh secret set APPLE_API_KEY_ID --repo Joel-Raju/simrack --body "<KEYID>"
+   gh secret set APPLE_API_ISSUER --repo Joel-Raju/simrack --body "<ISSUER_ID>"
+   ```
+
+For a local notarization check:
+
+```sh
+xcrun notarytool submit dist/SimRack-0.1.0.dmg \
+  --key "signing/AuthKey_<KEYID>.p8" \
+  --key-id "<KEYID>" \
+  --issuer "<ISSUER_ID>" \
+  --wait
+xcrun stapler staple dist/SimRack-0.1.0.dmg
+```
 
 Without the certificate secrets, the DMG is still built and uploaded but is
 unsigned. macOS Gatekeeper will block a downloaded unsigned app until the user

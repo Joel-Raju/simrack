@@ -93,11 +93,12 @@ Do not start a task before these inputs exist.
 | M9-05 | all P0 tasks |
 
 ## Blocked
-- M9-03 — needs a paid Apple Developer Program membership and the five signing
-  secrets (`APPLE_CERTIFICATE_P12_BASE64`, `APPLE_CERTIFICATE_PASSWORD`,
-  `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`). Human: enroll, add the
-  secrets, then run the first signed/notarized DMG. M9-04's release tag and
-  Homebrew test, and M9-05 acceptance, wait on this.
+- M9-03 — Developer ID signing certificate and `APPLE_CERTIFICATE_*` secrets
+  are configured and local signing passes. Notarization is being switched to
+  an App Store Connect API key; needs `APPLE_API_KEY_P8_BASE64`,
+  `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`, then a local/CI notarization test
+  and the human Gatekeeper check. M9-04's release tag and Homebrew test, and
+  M9-05 acceptance, wait on this.
 
 ## Notes for next session
 

@@ -5,8 +5,10 @@
 #   SIMRACK_VERSION                  default: workspace Cargo version
 #   SIMRACK_ARCHS                    default: aarch64-apple-darwin x86_64-apple-darwin
 #   APPLE_SIGNING_IDENTITY           optional Developer ID Application identity
+#   APPLE_API_KEY, APPLE_API_KEY_ID,
+#   APPLE_API_ISSUER                 optional App Store Connect API key for notarization
 #   APPLE_ID, APPLE_TEAM_ID,
-#   APPLE_APP_PASSWORD               optional notarization credentials
+#   APPLE_APP_PASSWORD               legacy Apple ID notarization fallback
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -80,12 +82,25 @@ hdiutil create -volname "SimRack $version" -srcfolder "$staging" -ov -format UDZ
 hdiutil verify "$dmg"
 shasum -a 256 "$dmg" > "$dmg.sha256"
 
-if [[ -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APPLE_APP_PASSWORD:-}" ]]; then
+if [[ -n "${APPLE_API_KEY:-}" && -n "${APPLE_API_KEY_ID:-}" ]]; then
   if [[ -z "${APPLE_SIGNING_IDENTITY:-}" ]]; then
     echo "notarization requires APPLE_SIGNING_IDENTITY" >&2
     exit 1
   fi
-  echo "submitting $dmg for notarization"
+  echo "submitting $dmg for notarization with App Store Connect API key"
+  notary_args=(--key "$APPLE_API_KEY" --key-id "$APPLE_API_KEY_ID")
+  if [[ -n "${APPLE_API_ISSUER:-}" ]]; then
+    notary_args+=(--issuer "$APPLE_API_ISSUER")
+  fi
+  xcrun notarytool submit "$dmg" "${notary_args[@]}" --wait
+  xcrun stapler staple "$dmg"
+  spctl -a -vv -t open --context context:primary-signature "$dmg"
+elif [[ -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APPLE_APP_PASSWORD:-}" ]]; then
+  if [[ -z "${APPLE_SIGNING_IDENTITY:-}" ]]; then
+    echo "notarization requires APPLE_SIGNING_IDENTITY" >&2
+    exit 1
+  fi
+  echo "submitting $dmg for notarization with Apple ID"
   xcrun notarytool submit "$dmg" \
     --apple-id "$APPLE_ID" \
     --team-id "$APPLE_TEAM_ID" \
@@ -94,7 +109,7 @@ if [[ -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APPLE_APP_PASSWORD:
   xcrun stapler staple "$dmg"
   spctl -a -vv -t open --context context:primary-signature "$dmg"
 else
-  echo "warning: not notarized; add APPLE_ID, APPLE_TEAM_ID and APPLE_APP_PASSWORD" >&2
+  echo "warning: not notarized; add APPLE_API_KEY_P8_BASE64, APPLE_API_KEY_ID and APPLE_API_ISSUER" >&2
 fi
 
 echo "$dmg"
