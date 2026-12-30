@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   dmg:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     env:
       APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
       APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
