@@ -80,7 +80,6 @@ ln -s /Applications "$staging/Applications"
 
 hdiutil create -volname "SimRack $version" -srcfolder "$staging" -ov -format UDZO "$dmg"
 hdiutil verify "$dmg"
-shasum -a 256 "$dmg" > "$dmg.sha256"
 
 if [[ -n "${APPLE_API_KEY:-}" && -n "${APPLE_API_KEY_ID:-}" ]]; then
   if [[ -z "${APPLE_SIGNING_IDENTITY:-}" ]]; then
@@ -94,7 +93,8 @@ if [[ -n "${APPLE_API_KEY:-}" && -n "${APPLE_API_KEY_ID:-}" ]]; then
   fi
   xcrun notarytool submit "$dmg" "${notary_args[@]}" --wait
   xcrun stapler staple "$dmg"
-  spctl -a -vv -t open --context context:primary-signature "$dmg"
+  xcrun stapler validate "$dmg"
+  spctl -a -vv "$app"
 elif [[ -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APPLE_APP_PASSWORD:-}" ]]; then
   if [[ -z "${APPLE_SIGNING_IDENTITY:-}" ]]; then
     echo "notarization requires APPLE_SIGNING_IDENTITY" >&2
@@ -107,9 +107,11 @@ elif [[ -n "${APPLE_ID:-}" && -n "${APPLE_TEAM_ID:-}" && -n "${APPLE_APP_PASSWOR
     --password "$APPLE_APP_PASSWORD" \
     --wait
   xcrun stapler staple "$dmg"
-  spctl -a -vv -t open --context context:primary-signature "$dmg"
+  xcrun stapler validate "$dmg"
+  spctl -a -vv "$app"
 else
   echo "warning: not notarized; add APPLE_API_KEY_P8_BASE64, APPLE_API_KEY_ID and APPLE_API_ISSUER" >&2
 fi
 
+shasum -a 256 "$dmg" > "$dmg.sha256"
 echo "$dmg"

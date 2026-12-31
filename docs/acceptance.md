@@ -26,11 +26,11 @@ right-device selection is actually exercised.
 
 - [ ] **1. Verify the DMG**
   - `shasum -a 256 -c SimRack-<version>.dmg.sha256`
-  - `spctl -a -vv -t open --context context:primary-signature SimRack-<version>.dmg`
-  - Pass: checksum matches and Gatekeeper accepts the DMG.
+  - `xcrun stapler validate SimRack-<version>.dmg`
+  - Pass: checksum matches and the DMG has a valid stapled notarization ticket.
 - [ ] **2. Install the app**
   - Open the DMG, drag `SimRack.app` to Applications, eject the DMG.
-  - `spctl -a -vv -t exec /Applications/SimRack.app`
+  - `spctl -a -vv /Applications/SimRack.app`
   - Pass: accepted, source is Notarized Developer ID.
 - [ ] **3. First launch**
   - Launch SimRack from Applications.
