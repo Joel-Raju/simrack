@@ -28,8 +28,8 @@ Status as of 2026-12-09. Check items only when the linked evidence exists.
 
 - [x] Universal x86_64 + arm64 DMG script and CI artifact.
 - [x] Bundled MIT, Slint royalty-free, OFL and Lucide notices.
-- [ ] Paid Apple Developer Program membership.
-- [ ] Signing secrets added to GitHub.
+- [x] Paid Apple Developer Program membership.
+- [x] Signing secrets added to GitHub (`APPLE_CERTIFICATE_*`, `APPLE_API_*`).
 - [ ] `v0.1.0` tag produces a signed, notarized, stapled DMG and checksum.
 - [ ] `spctl -a -vv -t exec` accepts the app and the DMG opens without a Gatekeeper warning on a second Mac.
 - [ ] GitHub Release notes reviewed.

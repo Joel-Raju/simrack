@@ -76,14 +76,14 @@ Task-based traceability for SimRack v1. No external PRD has been supplied, so th
 | M8-04 Download page and SEO (P0) | done | e91b119 + 88b84d6 | `pnpm turbo run lint typecheck build` 3 successful · Lighthouse mobile `/` 0.94, `/integrations` 0.98, `/download` 0.97 perf; 1.00 a11y/SEO · axe 0 violations · `just verify` exit 0 · live at https://simrack.vercel.app with canonical, sitemap, robots and JSON-LD on the production origin (human connected Vercel) | — |
 | M9-01 Security and robustness review (P0) | done | 1cca836 | process `Command` outside `simrack-proc`: none · `cargo audit` 0 vulnerabilities / 7 documented unmaintained warnings · `cargo deny check` ok · proptests for simctl JSON + sdkmanager list 1 passed each · `just verify` exit 0 · `docs/security-review.md` complete (Apple Events entitlement deferred to M9-03) | — |
 | M9-02 Packaging (P0) | done | 316b753 | `scripts/release/macos.sh` produced `dist/SimRack-0.1.0.dmg` (23 MB) · `lipo -info` x86_64 + arm64 for app and CLI · `plutil -lint` OK · licenses include MIT, Slint royalty-free, OFL fonts and Lucide · human confirmed `dist/SimRack.app` opens · `just verify` exit 0 | — |
-| M9-03 Sign and notarize (P0 ·HUMAN gate) | todo | — | — | Blocked: paid Apple Developer Program membership and the five signing secrets; first notarized DMG and human Gatekeeper check pending. |
+| M9-03 Sign and notarize (P0 ·HUMAN gate) | done | ec1f75f + 490d8f2 + 5612036 | CI run 53047385652: notarization Accepted, spctl Notarized Developer ID; local stapler validate + quarantine simulation; human confirmed no Gatekeeper warning | — |
 | M9-04 Release workflow and Homebrew (P0) | todo | — | — | v0.1.0 tag, signed release assets, Homebrew tap creation and `brew install --cask` test pending. |
-| M9-05 Traceability and acceptance (P0 ·HUMAN gate) | todo | — | — | Human clean-Mac acceptance run pending; this document and the script are the current evidence. |
+| M9-05 Traceability and acceptance (P0 ·HUMAN gate) | in-progress | 5af3fd6 + 995eede | 63/63 tasks traced; 20-step script + 2026-12-09 CLI dry run; signed UI acceptance pending | Human signed-release acceptance run pending. |
 | M9-06 Launch checklist (P0 ·HUMAN gate) | todo | — | — | Human launch checklist pending; announcement drafts and repository files are ready. |
 
 ## Gaps and follow-ups
 
-- **M9-03 Sign and notarize** — blocked on paid Apple Developer Program membership and the five signing secrets. The entitlement and packaging support are ready.
+- **M9-03 Sign and notarize** — complete: Developer ID certificate, API key notarization, stapled DMG and human Gatekeeper check passed.
 - **M9-04 Release workflow and Homebrew** — the tag workflow and cask template exist; the `v0.1.0` tag, signed assets, tap repository and brew install test are pending.
 - **M9-05 Traceability and acceptance** — this document is prepared; `docs/acceptance.md` must be run by a human on a clean Mac and the results recorded.
 - **M9-06 Launch checklist** — the checklist and community files are prepared; the human must tick the launch, naming and announcement items.

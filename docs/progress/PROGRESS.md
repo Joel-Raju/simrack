@@ -64,7 +64,7 @@ Update after every task. Newest last. States: `todo` · `in-progress` · `blocke
 | M8-04 Download page and SEO (P0) | done | e91b119 + 88b84d6 | `pnpm turbo run lint typecheck build` 3 successful · Lighthouse mobile `/` 0.94, `/integrations` 0.98, `/download` 0.97 perf; 1.00 a11y/SEO · axe 0 violations · `just verify` exit 0 · live at https://simrack.vercel.app with canonical, sitemap, robots and JSON-LD on the production origin (human connected Vercel) |
 | M9-01 Security and robustness review (P0) | done | 1cca836 | process `Command` outside `simrack-proc`: none · `cargo audit` 0 vulnerabilities / 7 documented unmaintained warnings · `cargo deny check` ok · proptests for simctl JSON + sdkmanager list 1 passed each · `just verify` exit 0 · `docs/security-review.md` complete (Apple Events entitlement deferred to M9-03) |
 | M9-02 Packaging (P0) | done | 316b753 | `scripts/release/macos.sh` produced `dist/SimRack-0.1.0.dmg` (23 MB) · `lipo -info` x86_64 + arm64 for app and CLI · `plutil -lint` OK · licenses include MIT, Slint royalty-free, OFL fonts and Lucide · human confirmed `dist/SimRack.app` opens · `just verify` exit 0 |
-| M9-03 Sign and notarize (P0 ·HUMAN gate) | todo | | |
+| M9-03 Sign and notarize (P0 ·HUMAN gate) | done | ec1f75f + 490d8f2 + 5612036 | CI run 53047385652 success: notarization Accepted, `spctl` accepted Notarized Developer ID · local `stapler validate` and quarantine-simulated DMG accepted · human confirmed no Gatekeeper warning from `dist/SimRack-0.1.0.dmg` · `just verify` exit 0 |
 | M9-04 Release workflow and Homebrew (P0) | todo | | |
 | M9-05 Traceability and acceptance (P0 ·HUMAN gate) | in-progress | 5af3fd6 | `docs/traceability.md` maps 63/63 PROGRESS tasks · `docs/acceptance.md` 20-step script + 2026-12-09 dry run (screenshots, recording, rotation, location, URLs, push, wipe/delete passed) · `just verify` exit 0 · `just perf` PASS (startup 355/700 ms, RSS 114.4/150 MB, size 18.5/25 MB) · `just web` exit 0 · signed-DMG/UI acceptance pending |
 | M9-06 Launch checklist (P0 ·HUMAN gate) | todo | | |
@@ -93,12 +93,7 @@ Do not start a task before these inputs exist.
 | M9-05 | all P0 tasks |
 
 ## Blocked
-- M9-03 — Developer ID signing certificate and `APPLE_CERTIFICATE_*` secrets
-  are configured and local signing passes. Notarization is being switched to
-  an App Store Connect API key; needs `APPLE_API_KEY_P8_BASE64`,
-  `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`, then a local/CI notarization test
-  and the human Gatekeeper check. M9-04's release tag and Homebrew test, and
-  M9-05 acceptance, wait on this.
+(none)
 
 ## Notes for next session
 
