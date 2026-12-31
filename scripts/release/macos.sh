@@ -113,5 +113,5 @@ else
   echo "warning: not notarized; add APPLE_API_KEY_P8_BASE64, APPLE_API_KEY_ID and APPLE_API_ISSUER" >&2
 fi
 
-shasum -a 256 "$dmg" > "$dmg.sha256"
+(cd "$dist" && shasum -a 256 "SimRack-$version.dmg" > "SimRack-$version.dmg.sha256")
 echo "$dmg"

@@ -89,6 +89,7 @@ jobs:
           test -f dist/SimRack.app/Contents/Resources/licenses/LICENSE
           test -f dist/SimRack.app/Contents/Resources/licenses/LicenseRef-Slint-Royalty-free-2.0.md
           hdiutil verify dist/SimRack-*.dmg
+          (cd dist && shasum -a 256 -c SimRack-*.dmg.sha256)
           cat dist/SimRack-*.dmg.sha256
 
       - uses: actions/upload-artifact@v7
