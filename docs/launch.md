@@ -30,11 +30,11 @@ Status as of 2026-12-09. Check items only when the linked evidence exists.
 - [x] Bundled MIT, Slint royalty-free, OFL and Lucide notices.
 - [x] Paid Apple Developer Program membership.
 - [x] Signing secrets added to GitHub (`APPLE_CERTIFICATE_*`, `APPLE_API_*`).
-- [ ] `v0.1.0` tag produces a signed, notarized, stapled DMG and checksum.
+- [x] `v0.1.0` tag produces a signed, notarized, stapled DMG and checksum.
 - [ ] `spctl -a -vv -t exec` accepts the app and the DMG opens without a Gatekeeper warning on a second Mac.
 - [ ] GitHub Release notes reviewed.
 - [ ] `homebrew-simrack` tap created and cask tested; see `docs/homebrew.md`.
-- [ ] Website `/download` resolves to the release DMG.
+- [x] Website `/download` resolves to the release DMG.
 
 ## Acceptance
 

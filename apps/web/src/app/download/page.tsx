@@ -117,7 +117,7 @@ export default async function DownloadPage() {
           <code>{`brew tap joel-raju/simrack
 brew install --cask simrack`}</code>
         </pre>
-        <p>The tap is published with the first signed release. Until then, build from source.</p>
+        <p>The Homebrew tap is not published yet. Use the DMG or build from source.</p>
 
         <h2>Build from source</h2>
         <p>You need Xcode, the Android SDK, Rust and <code>just</code>.</p>

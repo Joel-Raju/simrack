@@ -110,7 +110,7 @@ brew tap joel-raju/simrack
 brew install --cask simrack
 ```
 
-The tap is published with the first signed release.
+The Homebrew tap is not published yet; use the DMG or build from source.
 
 ### Build from source
 
